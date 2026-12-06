@@ -1,9 +1,7 @@
 // Content inventory, counted from the source code (run with `npm run inventory`).
 // Every number in the README's inventory comes from here, so reports never rely on hand-kept counts.
-// Writes docs/INVENTORY.md and prints the same table. Test counts are static declarations; the
+// The runner (inventory-run.ts) writes docs/INVENTORY.md and prints the same table. Test counts are static declarations; the
 // number of executed tests (including it.each expansions) comes from `npm test`.
-import { readFileSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
 import { ATC_SCENARIOS, EN_EXERCISES, FORMULAS, GAME_AIRCRAFT, MISSIONS, getTracks, liveLessons } from '../src/content';
 import { EXPLORERS } from '../src/content/explorers';
 import { ACHIEVEMENTS } from '../src/engine/gamification';
@@ -26,16 +24,14 @@ export interface Inventory {
 
 const BUILT_IN_LABS = ['pressure', 'trig', 'wind', 'lift', 'altimeter', 'massbalance', 'controls'];
 
-export function inventory(root = process.cwd()): Inventory {
+/** Pure: counts from the content modules. Test counts are passed in by the runner, which reads the tests folder. */
+export function inventory(tests: { files: number; declarations: number } = { files: 0, declarations: 0 }): Inventory {
   const tracks = getTracks();
   const lessonsByCourse = Object.fromEntries(tracks.map((t) => [t.id, t.modules.flatMap((m) => m.lessons).filter((l) => !l.planned).length]));
   const owners = new Map<string, number>();
   for (const t of tracks) for (const l of t.modules.flatMap((m) => m.lessons)) owners.set(l.id, (owners.get(l.id) ?? 0) + 1);
   const live = liveLessons();
   const labsUsed = new Set(live.flatMap((l) => l.sections.map((s) => s.lab).filter(Boolean)));
-  const testDir = join(root, 'tests');
-  const testFiles = readdirSync(testDir).filter((f) => /\.test\.tsx?$/.test(f));
-  const testDeclarations = testFiles.reduce((n, f) => n + (readFileSync(join(testDir, f), 'utf8').match(/^\s*it(\.each\([^)]*\))?\(/gm)?.length ?? 0), 0);
   const weatherIds = new Set(MISSIONS.filter((m) => m.weather && m.requires && !m.lessonId).map((m) => m.id));
   return {
     lessonsByCourse,
@@ -58,8 +54,8 @@ export function inventory(root = process.cwd()): Inventory {
     labs: { builtIn: BUILT_IN_LABS.length, explorers: EXPLORERS.length, lessonsWithLab: live.filter((l) => l.sections.some((s) => s.lab)).length, distinctLabsUsed: labsUsed.size },
     aircraft: GAME_AIRCRAFT.length,
     achievements: ACHIEVEMENTS.length,
-    testFiles: testFiles.length,
-    testDeclarations,
+    testFiles: tests.files,
+    testDeclarations: tests.declarations,
   };
 }
 
