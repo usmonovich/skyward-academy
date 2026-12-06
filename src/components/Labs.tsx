@@ -331,20 +331,25 @@ export function ControlsLab() {
 /* --------------------------------------------------------- Generic formula */
 export function FormulaLab({ formula }: { formula: Formula }) {
   const [vals, setVals] = useState<Record<string, number>>(() => Object.fromEntries(formula.vars.map((v) => [v.sym, v.def])));
-  const result = formula.compute(vals);
+  const raw = formula.compute(vals);
+  const ok = Number.isFinite(raw);
+  const result = ok ? raw : 0;
   const ref = formula.compute(Object.fromEntries(formula.vars.map((v) => [v.sym, v.def])));
-  const ratio = ref !== 0 ? result / ref : 1;
+  const ratio = ok && Number.isFinite(ref) && ref !== 0 ? result / ref : 1;
   const digits = Math.abs(result) >= 1000 ? 0 : Math.abs(result) >= 10 ? 1 : 3;
+  const warning = !ok ? 'Not defined for these inputs (for example a division by zero). Change one of the values.' : formula.warn?.(vals, raw) ?? null;
   return (
     <LabFrame title={`${formula.name}: ${formula.expr}`} note={formula.valid}>
       <div className="lab-controls wide">
+        <p className="lab-purpose">{formula.plain}</p>
         {formula.vars.map((v) => (
           <Slider key={v.sym} label={`${v.name} (${v.sym})`} value={vals[v.sym]} min={v.min} max={v.max} step={v.step ?? 1} unit={v.unit}
             onChange={(x) => { setVals({ ...vals, [v.sym]: x }); used(`formula:${formula.id}`); }} />
         ))}
         <div className="outs">
-          <Out label={`${formula.out.name} (${formula.out.sym})`} value={`${fmt(result, digits)} ${formula.out.unit}`} />
+          <Out label={`${formula.out.name} (${formula.out.sym})`} value={ok ? `${fmt(result, digits)} ${formula.out.unit}` : '—'} />
         </div>
+        {warning && <p className="lab-warn" role="status">{warning}</p>}
         <div className="ratio" aria-hidden="true"><div className="ratio-fill" style={{ width: `${Math.max(2, Math.min(100, Math.abs(ratio) * 50))}%` }} /><div className="ratio-mark" /></div>
         <p className="small muted">The bar compares the result with the starting example ({fmt(ref, digits)} {formula.out.unit}, marked at the centre).</p>
       </div>

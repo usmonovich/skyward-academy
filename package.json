@@ -8,6 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
+    "inventory": "vite-node scripts/inventory-run.ts",
     "tutor-proxy": "node server/tutor-proxy.mjs"
   },
   "dependencies": {

@@ -1,7 +1,8 @@
 import { useProgress } from '../store/progress';
 import { ACHIEVEMENTS, dailyFor, dayKey, rankFor, stageFor, streak } from '../engine/gamification';
 import { studyPlan, topicStats, weeklyPlan } from '../engine/personalize';
-import { EN_EXERCISES, FACTS, GAME_AIRCRAFT, LIVERIES, SOURCES, getTrack, liveLessons, recommendedLesson, trackProgress } from '../content';
+import { EN_EXERCISES, FACTS, GAME_AIRCRAFT, LIVERIES, SOURCES, allMissions, getTrack, liveLessons, recommendedLesson, trackProgress } from '../content';
+import { nextMission } from '../game/browse';
 import { AircraftArt, Bar, Btn, Chip, Icon } from '../components/ui';
 import { LessonFinder } from '../components/LessonFinder';
 
@@ -32,13 +33,18 @@ export function Home() {
   const enDone = EN_EXERCISES.filter((e) => p.english[e.id]?.done).length;
   const plan = studyPlan(p);
   const topics = topicStats(p).filter((t) => t.total >= 2);
+  // At a glance: the next flight, the newest badge and the next aircraft, from data the app already keeps.
+  const flight = nextMission(allMissions(), p);
+  const lastBadge = ACHIEVEMENTS.filter((a) => p.achievements[a.id]).sort((a, b) => p.achievements[b.id] - p.achievements[a.id])[0];
+  const nextAc = GAME_AIRCRAFT.filter((a) => a.unlockXp > p.xp).sort((a, b) => a.unlockXp - b.unlockXp)[0];
+  const lastAc = GAME_AIRCRAFT.filter((a) => a.unlockXp > 0 && a.unlockXp <= p.xp).sort((a, b) => b.unlockXp - a.unlockXp)[0];
 
   return (
     <div className="stack">
       <section className="hero">
         <div className="hero-text">
           <p className="eyebrow">{stageFor(p)} · {rank.name}</p>
-          <h1>Welcome Back, {p.name}!</h1>
+          <h1>Welcome back, {p.name}</h1>
           <p className="hero-sub">{next ? `Next up: ${next.title}. About ${next.minutes} minutes.` : 'You have passed every published lesson. Keep sharp with exams and flashcards.'}</p>
           <div className="row gap wrap">
             <Btn kind="accent" href={next ? `lesson/${next.id}` : 'exams'} icon="play">Continue Learning</Btn>
@@ -60,6 +66,12 @@ export function Home() {
         <div className="stat"><Icon name="flame" /><div><strong>{streak(p)} day{streak(p) === 1 ? '' : 's'}</strong><span>Learning streak</span></div></div>
         <div className="stat"><Icon name="bolt" /><div><strong>{p.xp}</strong><span>Experience points</span></div></div>
         <div className="stat"><Icon name="trophy" /><div><strong>{badges} / {ACHIEVEMENTS.length}</strong><span>Badges earned</span></div></div>
+      </section>
+
+      <section className="glance" aria-label="At a glance">
+        {flight && <a className="glance-item" href={`#/fly/${flight.id}`}><span className="glance-icon"><Icon name="fly" size={18} /></span><span className="grow"><span className="glance-label">Next flight</span><strong>{flight.title}</strong></span><Icon name="arrow" size={16} /></a>}
+        <a className="glance-item" href="#/fly"><span className="glance-icon"><Icon name="star" size={18} /></span><span className="grow"><span className="glance-label">{nextAc ? `Next aircraft · ${nextAc.unlockXp - p.xp} XP to go` : 'Hangar'}</span><strong>{nextAc ? nextAc.name : lastAc ? `${lastAc.name} unlocked` : 'All aircraft unlocked'}</strong>{nextAc && <Bar value={p.xp / nextAc.unlockXp} color="#f58220" label={`Progress to ${nextAc.name}`} />}</span></a>
+        <a className="glance-item" href="#/profile"><span className="glance-icon"><Icon name="trophy" size={18} /></span><span className="grow"><span className="glance-label">{lastBadge ? 'Latest badge' : 'Badges'}</span><strong>{lastBadge ? lastBadge.name : 'Earn your first badge'}</strong></span><Icon name="arrow" size={16} /></a>
       </section>
 
       <LessonFinder />

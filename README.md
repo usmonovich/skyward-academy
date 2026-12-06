@@ -383,3 +383,14 @@ Audit: 30 mathematics and 36 physics lessons before this batch, 40 and 47 now (2
 - Each lesson has sections, an interactive calculator (14 new formulas in `src/content/formulas3.ts`, plus the existing interpolation and acceleration calculators), two worked examples, 5 practice and 6 assessment questions (all original), sources and its own flight mission. New lessons sit at the end of their modules, so existing progress and unlocks are unchanged.
 - Counts now: Mathematics 48, Physics 55, **239** unique published lessons (243 pathway entries; four lessons are shared with PPL), **276** missions (239 lesson missions + 18 challenges + 17 English flights + 2 free flights).
 - This content is draft and needs independent expert review, like the rest of the curriculum.
+
+## Skyward Academy 2.0 — quality pass
+- **Inventory from the source:** `npm run inventory` writes [docs/INVENTORY.md](docs/INVENTORY.md) (239 unique lessons, 276 missions, 166 calculators, 6 aircraft, 20 achievements at this commit). Feature status, historical counts, defects found and a manual phone checklist are in [docs/AUDIT.md](docs/AUDIT.md).
+- **Whole-curriculum audit** (`tests/audit.test.ts`): ids, prerequisites and cycles, reachability, links, sources, question validity and tolerances, every calculator over its full input range, independent recomputation of printed numbers. Two over-wide answer tolerances were fixed.
+- **Calculators** show their purpose, never display "NaN" or "∞", and warn about meaningless results.
+- **Debrief:** an objectives checklist (met, missed, not reached) built only from recorded flight data, and a "Review the lesson" link.
+- **Dashboard:** an "at a glance" row with the next flight, the next aircraft and the latest badge.
+- **Phones:** no sideways scrolling at 320, 375, 390, 430 and 768 px (a Profile overflow at 320 px was fixed); formulas scale to narrow screens.
+- **PWA:** old builds of the same files are pruned from the offline cache; the app checks for a new version when it returns to the foreground and offers a reload when one takes over.
+- **Tests:** a new-learner journey through the real store with a reload, pause/resume and restart, hazards never on a mandatory ring, debrief objectives, calculator warnings.
+- Testing commands: `npx tsc --noEmit`, `npm test`, `npm run build`, `npm run inventory`.

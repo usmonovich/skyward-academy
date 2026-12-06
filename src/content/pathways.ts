@@ -149,14 +149,14 @@ const altimetry = lesson('Aircraft general knowledge', {
   practice: [
     mcq('With QNH set, the altimeter on the ground shows:', ['Airfield elevation', 'Zero', 'Flight level', 'Pressure altitude only'], 'QNH references mean sea level, so the instrument shows elevation.'),
     mcq('With QFE set, the altimeter on the runway shows approximately:', ['Zero', 'Airfield elevation', 'The flight level', '1,013 ft'], 'QFE references the aerodrome level.'),
-    num('Subscale 1,013 hPa, actual QNH 1,003 hPa. By about how many feet does the altimeter over-read (27 ft per hPa)?', 270, 35, 'ft', '10 hPa × 27 ft ≈ 270 ft (300 ft with the 30 ft rule).'),
+    num('Subscale 1,013 hPa, actual QNH 1,003 hPa. By about how many feet does the altimeter over-read (27 ft per hPa)?', 270, 10, 'ft', '10 hPa × 27 ft = 270 ft. (The rougher 30 ft per hPa rule would give 300 ft; this question asks for 27 ft per hPa.)'),
     tf('Flying from high pressure to low pressure without resetting the altimeter, the aircraft is lower than indicated.', true, '"High to low, look out below."'),
     num('On the standard setting the altimeter shows 8,500 ft. Which flight level is this?', 85, 0.1, 'FL', 'FL = 8,500 ÷ 100 = FL 85.'),
   ],
   assessment: [
     mcq('Which setting makes the altimeter show altitude above mean sea level?', ['QNH', 'QFE', '1,013.25 hPa', 'QDM'], 'QNH is the pressure reduced to mean sea level.'),
     mcq('Flight levels are based on which setting?', ['1,013.25 hPa', 'QNH', 'QFE', 'The local temperature'], 'Flight levels use the standard pressure setting so all aircraft share the same reference.'),
-    num('Subscale 1,020 hPa, actual QNH 1,010 hPa. Approximate altimeter error in feet (27 ft per hPa)?', 270, 35, 'ft', '10 hPa × 27 ft ≈ 270 ft.'),
+    num('Subscale 1,020 hPa, actual QNH 1,010 hPa. Approximate altimeter error in feet (27 ft per hPa)?', 270, 10, 'ft', '10 hPa × 27 ft = 270 ft. (The rougher 30 ft per hPa rule would give 300 ft; this question asks for 27 ft per hPa.)'),
     mcq('In the situation above, the aircraft is:', ['Lower than indicated', 'Higher than indicated', 'Exactly as indicated', 'At a flight level'], 'Actual pressure is lower than the setting, so the altimeter over-reads.'),
     tf('An altimeter measures the distance to the ground directly.', false, 'A pressure altimeter senses static pressure only. It knows nothing about terrain.'),
     scenario(mcq('You depart with QNH 1,015 set and fly 100 NM to an airfield reporting QNH 1,005. You forget to reset. On final approach your altimeter reads 1,000 ft. Your true altitude is approximately:', ['730 ft', '1,270 ft', '1,000 ft', '1,500 ft'], '10 hPa × 27 ft = 270 ft. Lower pressure than set means you are lower: about 730 ft.')),

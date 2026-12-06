@@ -68,6 +68,8 @@ export interface Formula {
   vars: FormulaVar[];
   out: { sym: string; name: string; unit: string };
   compute: (v: Record<string, number>) => number;
+  /** Optional plain-language warning when a result is physically meaningless (for example a negative payload). */
+  warn?: (v: Record<string, number>, result: number) => string | null;
   altUnits?: string;
   valid: string;
   example: string;

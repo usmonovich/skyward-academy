@@ -16,7 +16,14 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('message', (event) => {
   if (event.data?.type !== 'CACHE_URLS' || !Array.isArray(event.data.urls)) return;
   const urls = event.data.urls.filter((u) => typeof u === 'string' && u.startsWith(self.location.origin));
-  event.waitUntil(caches.open(CACHE).then((c) => Promise.all(urls.map((u) => c.match(u).then((hit) => hit || fetch(u).then((res) => { if (res.ok) return c.put(u, res); }).catch(() => {}))))));
+  // Old builds of the same files (same name, different content hash) are removed, so the cache does not grow with
+  // every deployment. Files the page has not loaded yet (for example the 3D hangar) are kept.
+  const stem = (u) => { const m = new URL(u).pathname.match(/\/assets\/(.+)-[A-Za-z0-9_-]{6,}\.(js|css)$/); return m ? `${m[1]}.${m[2]}` : null; };
+  const current = new Set(urls); const stems = new Set(urls.map(stem).filter(Boolean));
+  event.waitUntil(caches.open(CACHE).then(async (c) => {
+    await Promise.all(urls.map((u) => c.match(u).then((hit) => hit || fetch(u).then((res) => { if (res.ok) return c.put(u, res); }).catch(() => {}))));
+    for (const req of await c.keys()) { const s = stem(req.url); if (s && stems.has(s) && !current.has(req.url)) await c.delete(req); }
+  }));
 });
 
 self.addEventListener('fetch', (event) => {

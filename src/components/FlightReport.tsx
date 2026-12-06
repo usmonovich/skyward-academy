@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import type { MissionDef, MissionResult } from '../types';
 import { buildLevel, CEIL, GROUND } from '../game/engine';
-import { analyse } from '../game/analysis';
+import { analyse, objectives } from '../game/analysis';
 import { Icon } from './ui';
 
 const W = 320;
@@ -64,11 +64,15 @@ export function FlightReport({ def, result, compact = false }: { def: MissionDef
   return (
     <section className={`fr${compact ? ' compact' : ''}`} aria-label="Flight analysis">
       <h3>Flight analysis</h3>
+      <ul className="fr-objectives" aria-label="Objectives">
+        {objectives(def, result).map((o) => <li key={o.label} className={o.met === null ? 'na' : o.met ? 'met' : 'miss'}><Icon name={o.met ? 'check' : o.met === null ? 'clock' : 'close'} size={14} /><span className="grow"><strong>{o.label}</strong><span>{o.detail}</span></span></li>)}
+      </ul>
       <Paths def={def} result={result} />
       {a.strengths.length > 0 && <div className="fr-block good"><h4><Icon name="check" size={16} /> What went well</h4><ul>{a.strengths.map((s) => <li key={s}>{s}</li>)}</ul></div>}
       {a.mistakes.length > 0 && <div className="fr-block bad"><h4><Icon name="close" size={16} /> What to fix</h4><ul>{a.mistakes.map((s) => <li key={s}>{s}</li>)}</ul></div>}
       {a.tips.length > 0 && <div className="fr-block tip"><h4><Icon name="arrow" size={16} /> Next time</h4><ul>{a.tips.map((s) => <li key={s}>{s}</li>)}</ul></div>}
       {def.concept && <p className="small muted">Concept practised: {def.concept}</p>}
+      {def.lessonId && <a className="fr-review" href={`#/lesson/${def.lessonId}`}><Icon name="book" size={16} /> Review the lesson</a>}
     </section>
   );
 }

@@ -1,7 +1,7 @@
 // Post-flight analysis: turns what actually happened (the statistics and the recorded flight path) into strengths,
 // mistakes and improvement tips. Pure and deterministic; every sentence is derived from a measured value.
 import type { MissionDef, MissionResult } from '../types';
-import { buildLevel } from './engine';
+import { buildLevel, needRings } from './engine';
 
 export interface GateMiss { index: number; kind: 'high' | 'low' | 'side'; amount: number; unit: 'ft' | 'units' }
 export interface Analysis {
@@ -107,4 +107,27 @@ export function analyse(def: MissionDef, r: MissionResult): Analysis {
   if (!r.success) tips.push('Use Assisted mode in the briefing to practise the technique with the wind halved and no failure from contacts.');
 
   return { strengths, mistakes, tips: [...new Set(tips)].slice(0, 4), gateMisses: misses, track };
+}
+
+/** One mission objective and whether this flight met it. `met` is null when the flight ended before it could be judged. */
+export interface Objective { label: string; met: boolean | null; detail: string }
+
+/**
+ * The objectives a mission set and how this flight did on each, built only from recorded results (Batch 6).
+ * Nothing is shown for a mechanic the mission does not use.
+ */
+export function objectives(def: MissionDef, r: MissionResult): Objective[] {
+  const out: Objective[] = [];
+  const pct = (x: number) => `${Math.round(x * 100)}%`;
+  if (r.total > 0) { const need = needRings(r.total, r.assisted); out.push({ label: 'Collect the rings', met: r.checkpoints >= need, detail: `${r.checkpoints} of ${r.total} (at least ${need} needed)` }); }
+  out.push({ label: 'Avoid contacts', met: r.hits === 0, detail: r.hits === 0 ? 'No contacts' : `${r.hits} contact${r.hits === 1 ? '' : 's'}` });
+  if (def.speedBand && r.bandFraction !== undefined) out.push({ label: `Hold ${def.speedBand.min}–${def.speedBand.max} kt`, met: r.bandFraction >= 0.7, detail: `In the band ${pct(r.bandFraction)} of the time` });
+  if (def.lateral && r.bandFraction !== undefined) out.push({ label: 'Stay on the planned track', met: r.bandFraction >= 0.7, detail: `On track ${pct(r.bandFraction)} of the time` });
+  if (def.fuel && r.fuelLeft !== undefined) out.push({ label: 'Arrive with fuel in reserve', met: r.fuelLeft >= 0.12, detail: `${pct(r.fuelLeft)} left` });
+  if (r.approach) out.push({ label: 'Fly a stable approach', met: r.approach.stability >= 0.6, detail: `${pct(r.approach.stability)} stable${r.approach.goArounds ? `, ${r.approach.goArounds} go-around${r.approach.goArounds > 1 ? 's' : ''}` : ''}` });
+  if (def.landing && !def.goAround) out.push({ label: 'Land safely', met: r.landing ? r.landing !== 'hard' : r.success ? null : false, detail: r.landing ? `${r.landing[0].toUpperCase()}${r.landing.slice(1)} touchdown${r.touchdownZone ? (r.touchdownZone === 'in' ? ', in the touchdown zone' : ', long') : ''}` : 'No landing' });
+  if (def.goAround) out.push({ label: 'Go around from the blocked runway', met: r.goAround === 'done', detail: r.goAround === 'done' ? 'Climbed away promptly' : r.goAround === 'late' ? 'Climbed away late' : r.goAround === 'landed' ? 'Landed on the blocked runway' : 'No go-around' });
+  if (def.weather?.tornado && r.weather) out.push({ label: 'Stay clear of the tornado', met: r.weather.tornadoMin === undefined ? null : r.weather.tornadoMin > def.weather.tornado.radius, detail: r.weather.tornadoMin === undefined ? 'Not reached' : `Closest ${r.weather.tornadoMin} track units (danger area ${def.weather.tornado.radius})` });
+  if (r.weather && (def.obstacles.types.includes('storm'))) out.push({ label: 'Keep clear of storm cells', met: r.weather.stormHits === 0, detail: r.weather.stormHits === 0 ? 'No storm contact' : `${r.weather.stormHits} storm contact${r.weather.stormHits === 1 ? '' : 's'}` });
+  return out;
 }
