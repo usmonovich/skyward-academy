@@ -17,9 +17,10 @@ import admin from './admin';
 import cloud from './cloud';
 import store from './store';
 import widgets from './widgets';
+import phases from './phases';
 import fly from './fly';
 import report from './report';
 import hangar from './hangar';
 import engine from './engine';
 
-export const en = { common, app, gami, flight, home, academy, lesson, quiz, tutor, knowledge, labs, exams, english, profile, admin, cloud, store, widgets, fly, report, hangar, engine };
+export const en = { common, app, gami, flight, home, academy, lesson, quiz, tutor, knowledge, labs, exams, english, profile, admin, cloud, store, widgets, phases, fly, report, hangar, engine };

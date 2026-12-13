@@ -12,7 +12,8 @@
     "tutor-proxy": "node server/tutor-proxy.mjs",
     "i18n:extract": "vite-node scripts/i18n-extract.ts",
     "i18n:check": "vite-node scripts/i18n-check.ts",
-    "i18n:audit": "vite-node scripts/i18n-audit-run.ts"
+    "i18n:audit": "vite-node scripts/i18n-audit-run.ts",
+    "i18n:scan": "vite-node scripts/i18n-scan.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.8.0",

@@ -1,5 +1,7 @@
 // Assessment engine: answer checking, grading and randomisation. Pure functions, unit-tested.
 import type { Answer, Question } from '../types';
+import { fmtNum, getLocale, t, type Locale } from '../i18n/core';
+import { lzUnit } from '../i18n/units';
 
 export function mulberry32(seed: number) {
   let a = seed >>> 0;
@@ -21,13 +23,20 @@ export function shuffle<T>(arr: readonly T[], rnd: () => number = Math.random): 
   return a;
 }
 
-/** Parses learner numeric input: accepts thousands separators, a decimal comma and the Unicode minus sign. */
-export function parseNum(input: unknown): number {
+/**
+ * Parses learner numeric input: accepts thousands separators, a decimal comma and the Unicode minus sign.
+ * In Russian a comma is always the decimal separator (0,305 is 0.305) and spaces group thousands (1 852);
+ * a point is accepted too. In English a comma followed by three digits groups thousands (1,852).
+ */
+export function parseNum(input: unknown, locale: Locale = getLocale()): number {
   if (typeof input === 'number') return input;
   if (typeof input !== 'string') return NaN;
-  let s = input.trim().replace(/\s/g, '').replace(/−/g, '-');
+  let s = input.trim().replace(/\s/g, '').replace(/[−–]/g, '-');
   if (s === '') return NaN;
-  if (/^-?\d+,\d{1,2}$/.test(s)) s = s.replace(',', '.');
+  if (locale === 'ru') {
+    if ((s.match(/,/g) ?? []).length > 1 || (s.includes(',') && s.includes('.'))) return NaN;
+    s = s.replace(',', '.');
+  } else if (/^-?\d+,\d{1,2}$/.test(s)) s = s.replace(',', '.');
   else s = s.replace(/,/g, '');
   return /^-?(\d+\.?\d*|\.\d+)$/.test(s) ? Number(s) : NaN;
 }
@@ -51,8 +60,8 @@ export function isCorrect(q: Question, a: Answer): boolean {
 export function correctAnswerText(q: Question): string {
   switch (q.type) {
     case 'mcq': return q.options[0];
-    case 'tf': return q.answer ? 'True' : 'False';
-    case 'num': return `${q.answer.toLocaleString('en-US', { maximumFractionDigits: 4 })}${q.unit ? ' ' + q.unit : ''}`;
+    case 'tf': return q.answer ? t('common.true') : t('common.false');
+    case 'num': return `${fmtNum(q.answer, { maximumFractionDigits: 4 })}${q.unit ? ' ' + lzUnit(q.unit) : ''}`;
     case 'order': return q.items.join(' → ');
     case 'match': return q.pairs.map(([l, r]) => `${l} — ${r}`).join('; ');
   }
