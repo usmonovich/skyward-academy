@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { APP } from '../config';
+import { t } from '../i18n/core';
 
 const SEEN_KEY = 'skyward.splash.seen';
 /** Full intro on the first launch, a shorter one afterwards, a still frame when motion is reduced. */
@@ -39,7 +40,7 @@ export function Splash({ reducedMotion, onDone }: { reducedMotion: boolean; onDo
 
   const icon = `${import.meta.env.BASE_URL}icon-512.png`;
   return (
-    <div className={`splash splash-${mode}${leaving ? ' leaving' : ''}`} role="status" aria-label={`${APP.name} is starting`} onPointerDown={() => canSkip && leave()}>
+    <div className={`splash splash-${mode}${leaving ? ' leaving' : ''}`} role="status" aria-label={t('app.splash.starting', { app: APP.name })} onPointerDown={() => canSkip && leave()}>
       <div className="splash-sky" aria-hidden="true"><i className="splash-cloud c1" /><i className="splash-cloud c2" /><i className="splash-cloud c3" /><i className="splash-glow" /></div>
       <div className="splash-stage">
         <div className="splash-scene" aria-hidden="true">
@@ -47,12 +48,12 @@ export function Splash({ reducedMotion, onDone }: { reducedMotion: boolean; onDo
           <span className="splash-icon"><img src={icon} alt="" width={512} height={512} draggable={false} /><b className="splash-shine" /></span>
         </div>
         <div className="splash-text">
-          {first && <span className="splash-eyebrow">Welcome to</span>}
+          {first && <span className="splash-eyebrow">{t('app.splash.welcomeTo')}</span>}
           <h1>{APP.name}</h1>
-          <p>{APP.tagline}</p>
+          <p>{t('common.tagline')}</p>
         </div>
       </div>
-      {canSkip && !leaving && <button type="button" className="splash-skip" onClick={(e) => { e.stopPropagation(); leave(); }}>Skip</button>}
+      {canSkip && !leaving && <button type="button" className="splash-skip" onClick={(e) => { e.stopPropagation(); leave(); }}>{t('app.splash.skip')}</button>}
     </div>
   );
 }

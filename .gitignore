@@ -3,3 +3,5 @@ dist/
 .env
 .env.local
 *.log
+scratch/
+i18n-src/

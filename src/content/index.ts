@@ -2,9 +2,7 @@
 // so the UI never imports lesson data directly.
 import { useSyncExternalStore } from 'react';
 import type { ContentStatus, Lesson, LessonEntry, MissionDef, Module, Progress, Question, Term, Track, TrackId } from '../types';
-import { mathTrack } from './math';
-import { physicsTrack } from './physics';
-import { atplTrack, cplTrack, pplTrack } from './pathways';
+import { BASE_TRACKS } from './tracks';
 import { MISSIONS } from './missions';
 import { GLOSSARY } from './reference';
 import { ATPL_BANK, CPL_BANK, PPL_BANK } from './bank';
@@ -13,6 +11,8 @@ import { ENGLISH_BANK, LISTENING } from './english';
 /** Listening questions are looked up by id for the mistake queue even though they are not in an exam pool. */
 const LISTENING_QUESTIONS = LISTENING.flatMap((p) => p.questions);
 import { tagQuestions } from './q';
+import { collate, getLocale } from '../i18n/core';
+import { lzMission, lzQuestion, lzTerm, lzTrack } from '../i18n/content';
 
 export interface CmsState {
   status: Record<string, ContentStatus>;
@@ -52,14 +52,21 @@ export function resetCms() { cms = emptyCms(); cache = null; storage()?.removeIt
 export const getCms = () => cms;
 export const useCms = () => useSyncExternalStore((l) => { listeners.add(l); return () => listeners.delete(l); }, getCms);
 
-const BASE: Track[] = [mathTrack, physicsTrack, pplTrack, cplTrack, atplTrack];
+const BASE: Track[] = BASE_TRACKS;
 
 function prepLesson(l: Lesson, topic: string): Lesson {
   return { ...l, practice: tagQuestions(l.practice, `${l.id}-p`, topic, l.id), assessment: tagQuestions(l.assessment, `${l.id}-a`, topic, l.id) };
 }
 
-/** All tracks, including unpublished lessons (the admin view). */
+/** All tracks in the current language, including unpublished lessons (the admin view). Ids, answers and order are the same in every language. */
 export function getTracks(): Track[] {
+  const base = englishTracks();
+  if (getLocale() === 'en') return base;
+  return base.map((t) => lzTrack(t, (l) => !cms.lessons[l.id]));
+}
+
+/** The tracks in English (built-in content plus administrator edits): the source the translations are applied to. */
+export function englishTracks(): Track[] {
   if (cache) return cache;
   cache = BASE.map((t) => ({
     ...t,
@@ -130,9 +137,9 @@ export function trackProgress(track: Track, p: Progress) {
   return { done, total: live.length, planned, pct: live.length ? done / live.length : 0 };
 }
 
-export const allMissions = (): MissionDef[] => MISSIONS.map((m) => cms.missions[m.id] ?? m);
+export const allMissions = (): MissionDef[] => MISSIONS.map((m) => (cms.missions[m.id] ? cms.missions[m.id] : lzMission(m)));
 export const getMission = (id: string) => allMissions().find((m) => m.id === id);
-export const getTerms = (): Term[] => [...GLOSSARY, ...cms.terms].sort((a, b) => a.term.localeCompare(b.term));
+export const getTerms = (): Term[] => [...GLOSSARY.map(lzTerm), ...cms.terms].sort((a, b) => collate(a.term, b.term));
 
 export const EXAM_POOLS = ['Mathematics', 'Physics', 'PPL theory', 'CPL theory', 'ATPL theory', 'Aviation English'] as const;
 export type ExamPool = (typeof EXAM_POOLS)[number];
@@ -142,16 +149,17 @@ export function examPool(pool: ExamPool): Question[] {
   switch (pool) {
     case 'Mathematics': return fromTrack('math');
     case 'Physics': return fromTrack('physics');
-    case 'PPL theory': return [...fromTrack('ppl').filter((q) => q.lessonId?.startsWith('ppl')), ...PPL_BANK];
-    case 'CPL theory': return [...fromTrack('cpl'), ...CPL_BANK];
-    case 'ATPL theory': return [...fromTrack('atpl'), ...ATPL_BANK];
-    case 'Aviation English': return ENGLISH_BANK;
+    case 'PPL theory': return [...fromTrack('ppl').filter((q) => q.lessonId?.startsWith('ppl')), ...PPL_BANK.map(lzQuestion)];
+    case 'CPL theory': return [...fromTrack('cpl'), ...CPL_BANK.map(lzQuestion)];
+    case 'ATPL theory': return [...fromTrack('atpl'), ...ATPL_BANK.map(lzQuestion)];
+    case 'Aviation English': return ENGLISH_BANK.map(lzQuestion);
   }
 }
 
 export function questionById(id: string): Question | undefined {
   for (const pool of EXAM_POOLS) { const q = examPool(pool).find((x) => x.id === id); if (q) return q; }
-  return LISTENING_QUESTIONS.find((x) => x.id === id);
+  const q = LISTENING_QUESTIONS.find((x) => x.id === id);
+  return q && lzQuestion(q);
 }
 
 /** Curriculum completeness report for the admin dashboard. */
