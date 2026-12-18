@@ -1,0 +1,6 @@
+Realistic flight view assets (same set as AFTERFALL)
+
+Sky photographs (sky/*.webp) and ground, wall and roof textures (meadow, forest_ground_04, coast_sand_01, mossy_rock,
+asphalt_02, concrete_floor_02, metal_plate_02, grey_roof_01, rough_wood): Poly Haven, https://polyhaven.com, CC0.
+Tree, shrub and grass cards (pine*, shrub*, grass): made from Poly Haven CC0 material, as in AFTERFALL.
+Aircraft, rings, hazards and buildings are built in code (src/game/world3d).

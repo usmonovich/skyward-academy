@@ -10,6 +10,7 @@ import { audio } from '../engine/audio';
 import { drawAircraft } from './art';
 import { cloudColor, drawFog, drawLightning, drawPrecip, drawRain, drawRunwayLights, drawSkyExtras, drawStormSky, drawTornado, drawTrail, isLowLight, isNight, lightningAt } from './weather';
 import { drawAirport, drawCloudLayer, drawForest, drawSeaGlints, drawShadow, drawSnowCaps, type Edge } from './scenery';
+import type { World3D, WorldFrame } from './world3d/scene';
 import { AIM, PHASES, approachStart, glideY, phaseAt, phasePlan, slopeLights, touchdownZone, type PhaseId } from './phases';
 
 export const W = 960;
@@ -212,7 +213,7 @@ export interface GameCallbacks {
   /** Called when the flight moves into a new phase (take-off, climb, cruise, approach, landing, complete). */
   onPhase?: (p: PhaseId) => void;
 }
-export interface GameOptions { assisted: boolean; livery: string; reducedMotion: boolean; /** Scripted tests: skip drawing. */ noRender?: boolean; /** Boosters held at the start (tests and practice). */ startBoosters?: BoosterKind[]; /** Steering sensitivity multiplier (default 1). */ steer?: number; /** Effects level: auto drops to low when the frame rate stays poor. */ quality?: 'auto' | 'high' | 'low'; /** Drag on the canvas to steer (default true). Off while the touch joystick is shown, so two inputs never fight. */ canvasDrag?: boolean; /** Lightning without full-screen flashes. */ reduceFlashing?: boolean }
+export interface GameOptions { assisted: boolean; livery: string; reducedMotion: boolean; /** Scripted tests: skip drawing. */ noRender?: boolean; /** Boosters held at the start (tests and practice). */ startBoosters?: BoosterKind[]; /** Steering sensitivity multiplier (default 1). */ steer?: number; /** Effects level: auto drops to low when the frame rate stays poor. */ quality?: 'auto' | 'high' | 'low'; /** Drag on the canvas to steer (default true). Off while the touch joystick is shown, so two inputs never fight. */ canvasDrag?: boolean; /** Lightning without full-screen flashes. */ reduceFlashing?: boolean; /** 'realistic' (default) draws the world in 3D with WebGL where the browser supports it; 'classic' keeps the flat 2D drawing. */ graphics?: 'realistic' | 'classic' }
 /** Screen insets (CSS pixels) such as a phone notch or home indicator, kept clear of the HUD. */
 export interface Safe { top: number; right: number; bottom: number; left: number }
 export interface GameHandle {
@@ -294,6 +295,7 @@ export function createGame(canvas: HTMLCanvasElement, def: MissionDef, ac: GameA
   const view = { s: 1, VW: W, VH: H, oy: 0, camShift: 0, portrait: false, safeL: 0, safeR: 0, safeT: 0, safeB: 0 };
   // Picture quality also sets the canvas resolution: the 'low' level (or auto after slow frames) draws about a third of the pixels.
   let lite = opts.quality === 'low';
+  let w3d: World3D | null = null; let destroyed = false; let renderDt = 1 / 60;
   let lastLayout: [number, number, Safe | undefined] = [0, 0, undefined];
   function layout(cw: number, ch: number, safe: Safe = { top: 0, right: 0, bottom: 0, left: 0 }) {
     lastLayout = [cw, ch, safe];
@@ -303,6 +305,7 @@ export function createGame(canvas: HTMLCanvasElement, def: MissionDef, ac: GameA
       view.safeT = safe.top / k; view.safeR = safe.right / k; view.safeB = safe.bottom / k; view.safeL = safe.left / k;
       dpr = Math.min(lite ? Math.min(dprBase, 1.25) : dprBase, Math.sqrt((lite ? 1.1e6 : 3.4e6) / (cw * ch)));
       canvas.width = Math.max(1, Math.round(cw * dpr)); canvas.height = Math.max(1, Math.round(ch * dpr));
+      place3d();
     } else {
       Object.assign(view, { s: 1, VW: W, VH: H, oy: 0, camShift: 0, portrait: false, safeL: 0, safeR: 0, safeT: 0, safeB: 0 });
       dpr = dprBase; canvas.width = W * dpr; canvas.height = H * dpr;
@@ -369,6 +372,31 @@ export function createGame(canvas: HTMLCanvasElement, def: MissionDef, ac: GameA
   const TOR = WX?.tornado && def.lateral ? { ...WX.tornado, x: WX.tornado.at * def.length } : null;
   let torWarned = false; let torMin = Infinity; let tooCloseT = -99; let stormHits = 0; let lastStrike = -1; let thunderAt = -1; let turbSaid = false;
   const fogAmount = WX?.fog ?? (WX?.rain === 'heavy' ? 0.22 : 0);
+  // Realistic 3D view (three.js, loaded on demand) drawn on a WebGL canvas under this one. The 2D canvas keeps the HUD,
+  // labels and effects; until the 3D world is ready, or wherever WebGL is missing or fails, the 2D drawing does it all.
+  const want3d = !opts.noRender && opts.graphics !== 'classic' && typeof window !== 'undefined' && typeof document !== 'undefined'
+    && typeof WebGL2RenderingContext !== 'undefined' && !!canvas.parentElement;
+  function place3d() {
+    if (!w3d) return;
+    const cw = canvas.clientWidth; const ch = canvas.clientHeight; if (!cw || !ch) return;
+    const budget = lite ? 0.9e6 : opts.quality === 'high' ? 3.4e6 : 2.2e6;
+    w3d.resize(cw, ch, canvas.offsetLeft, canvas.offsetTop, Math.min(lite ? Math.min(dprBase, 1.25) : dprBase, Math.sqrt(budget / (cw * ch))));
+  }
+  function drop3d() { w3d?.dispose(); w3d = null; }
+  if (want3d) {
+    import('./world3d/scene').then((m) => {
+      if (destroyed) return;
+      w3d = m.createWorld3D(canvas, {
+        def, ac, livery: opts.livery, quality: opts.quality ?? 'auto', ground: GROUND, ceil: CEIL,
+        profile: (x) => terrainHeight(def, x), gates: level.gates, obstacles: level.obstacles,
+        runways: [...(def.takeoff ? [[60, TAKEOFF_RUNWAY] as [number, number]] : []), ...(def.landing ? [[level.runwayStart, level.runwayEnd] as [number, number]] : [])],
+        landing: def.landing && def.goAround ? [level.runwayStart, level.runwayEnd] : null,
+        finishX: def.landing ? null : def.length,
+        ringStyle: (k) => RING_STYLE[k as RingKind], lowLight: isLowLight(def.env), aim: AIM,
+      });
+      if (w3d.failed()) drop3d(); else place3d();
+    }).catch(() => { /* stays 2D */ });
+  }
   const phaseNow = (): PhaseId => phaseAt(def, { wx: worldX + PLANE_X, onGround, airborneAt, rollout: state === 'rollout', ended: state === 'ended', approachFrom: apStart });
   function trackPhase() {
     const p = phaseNow();
@@ -719,7 +747,7 @@ export function createGame(canvas: HTMLCanvasElement, def: MissionDef, ac: GameA
    * radius (vertical radius g.r, centred on the ring), the puffs lie outside it, and a dark outline keeps the ring
    * readable on bright sky, white clouds, sunset and dark weather.
    */
-  function drawRing(g: Gate, sx: number, gi: number, half: 'back' | 'front') {
+  function drawRing(g: Gate, sx: number, gi: number, half: 'back' | 'front' | 'glyph') {
     let scale = 1; let alpha = 1;
     if (g.state === 'hit') {
       const b = bursts.find((x) => x.gi === gi); const age = b ? t - b.t0 : 9;
@@ -732,6 +760,7 @@ export function createGame(canvas: HTMLCanvasElement, def: MissionDef, ac: GameA
     const rx = Math.max(19, rr * 0.5) * scale; const ry = rr * scale;
     ctx.save();
     ctx.globalAlpha = missed ? 0.5 : alpha;
+    if (half !== 'glyph') {
     ctx.beginPath(); ctx.rect(half === 'back' ? sx : sx - 4000, -4000, 4000, 8000); ctx.clip();
     const bob = opts.reducedMotion ? 0 : 1;
     for (let k = 0; k < 16; k++) {
@@ -747,6 +776,7 @@ export function createGame(canvas: HTMLCanvasElement, def: MissionDef, ac: GameA
     ctx.lineWidth = 7; ctx.strokeStyle = 'rgba(11,37,69,0.35)'; edge();
     ctx.setLineDash(missed ? [4, 4] : st.dash); ctx.lineWidth = 4; ctx.strokeStyle = missed ? '#8a96a5' : st.color; edge();
     ctx.setLineDash([]); ctx.lineWidth = 1.4; ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.beginPath(); ctx.ellipse(sx, g.y, Math.max(2, rx - 3), Math.max(2, ry - 3), 0, 0, 6.2832); ctx.stroke();
+    }
     if (!missed && g.state === 'open') {
       ctx.fillStyle = st.color; ctx.strokeStyle = 'rgba(11,37,69,0.7)'; ctx.lineWidth = 1.2;
       const top = g.y - ry - 18;
@@ -920,12 +950,41 @@ export function createGame(canvas: HTMLCanvasElement, def: MissionDef, ac: GameA
       const nowMs = performance.now(); const gap = lastFrame ? nowMs - lastFrame : 0; lastFrame = nowMs;
       if (gap > 34 && gap < 200) slowRun++; else if (gap <= 34) slowRun = 0;
       if (slowRun >= 45 && !lite) { lite = true; layout(lastLayout[0], lastLayout[1], lastLayout[2]); }
+      // Still slow at the lowest picture level: give up the 3D view for this flight.
+      if (slowRun >= 150 && w3d) drop3d();
     }
+    if (w3d?.failed()) drop3d();
     const { VW, VH, oy } = view;
     // Drawing camera: in portrait the aircraft is drawn nearer the left edge, so the world is drawn shifted. The simulation never reads this.
     const cam = worldX + view.camShift; const px = PLANE_X - view.camShift;
     const top = -oy; const bot = VH - oy;
+    // The aircraft's attitude and gear, shared by the 2D and 3D drawing.
+    const flying = !onGround && state !== 'rollout';
+    const gear = !flying || phase === 'takeoff' || phase === 'approach' || phase === 'landing' || (phase === 'climb' && airborneAt !== null && worldX + PLANE_X < airborneAt + 500);
+    const wantPitch = onGround || state === 'rollout' ? 0 : clamp(vy / 520, -0.45, 0.45);
+    // The visible pitch eases towards the target, so the nose follows the climb smoothly (drawing only; the simulation never reads it).
+    visPitch = opts.reducedMotion ? wantPitch : visPitch + (wantPitch - visPitch) * 0.2;
+    const bobY = y + (opts.reducedMotion || !flying ? 0 : Math.sin(t * 1.7) * 1.2);
+    const r3 = !!w3d && w3d.ready();
+    if (r3 && w3d) {
+      const flashSky = WX?.lightning && !opts.reducedMotion ? lightningAt(t, def.seed).flash * (opts.reduceFlashing ? 0.25 : 1) : 0;
+      const fr: WorldFrame = {
+        VW, VH, oy, cam, t, dt: renderDt,
+        plane: { x: worldX + PLANE_X, y: bobY, pitch: visPitch, gear, flying, hidden: invuln > 0 && Math.floor(t * 12) % 2 === 0, thrust: thr },
+        gateFx: level.gates.map((g, gi) => {
+          let scale = 1; let alpha = 1;
+          if (g.state === 'hit') { const b = bursts.find((q) => q.gi === gi); const age = b ? t - b.t0 : 9; scale = 1 + Math.min(age, 0.5) * 0.8; alpha = age > 0.5 ? 0 : 1 - age / 0.5; }
+          return { r: ringR(g), scale, alpha };
+        }),
+        obstacleY: (i) => obstacleY(level.obstacles[i]),
+        stormFlash: (i) => !opts.reducedMotion && Math.sin(t * 5 + level.obstacles[i].phase) > 0.75,
+        flash: flashSky, occupied: !!def.goAround && gaState === 'active', lite, fog: fogAmount, still: !!opts.reducedMotion,
+      };
+      w3d.render(fr);
+      ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, canvas.width, canvas.height);
+    }
     ctx.setTransform(dpr * view.s, 0, 0, dpr * view.s, 0, dpr * view.s * oy);
+    if (!r3) {
     ctx.fillStyle = pal.top; ctx.fillRect(0, top - 1, VW, -top + 2);
     const sky = ctx.createLinearGradient(0, 0, 0, GROUND);
     sky.addColorStop(0, pal.top); sky.addColorStop(1, pal.bottom);
@@ -945,6 +1004,7 @@ export function createGame(canvas: HTMLCanvasElement, def: MissionDef, ac: GameA
     const midEdge = hills(0.35, GROUND - 40, def.env === 'coast' || def.env === 'highalt' ? 6 : 26, 130, pal.mid);
     if (def.env === 'coast') drawSeaGlints(ctx, VW, GROUND - 44, GROUND - 6, cam, t, opts.reducedMotion);
     else drawForest(ctx, def.env, midEdge, VW, cam, 0.35, lite);
+    } else if (WX?.lightning) { const L = lightningAt(t, def.seed); drawLightning(ctx, opts.reducedMotion ? 0 : L.flash, L.bolt, VW, GROUND, !!opts.reduceFlashing); }
     if (TOR) {
       const sx = TOR.x - cam;
       if (sx > -320 && sx < VW + 320) {
@@ -955,17 +1015,19 @@ export function createGame(canvas: HTMLCanvasElement, def: MissionDef, ac: GameA
     }
 
     // Ground and terrain
+    if (!r3) {
     ctx.fillStyle = pal.ground; ctx.beginPath(); ctx.moveTo(0, bot);
     for (let x = 0; x <= VW; x += 12) ctx.lineTo(x, groundY(cam + x));
     ctx.lineTo(VW, groundY(cam + VW));
     ctx.lineTo(VW, bot); ctx.closePath(); ctx.fill();
     ctx.fillStyle = 'rgba(0,0,0,0.07)';
     for (let x = -((cam) % 120); x < VW; x += 120) ctx.fillRect(x, GROUND + 22, 60, 6);
+    }
 
     // Runways
     const runway = (a: number, b: number) => {
       const sx = a - cam; const ex = b - cam;
-      if (ex < 0 || sx > VW) return;
+      if (ex < 0 || sx > VW || r3) return;
       ctx.fillStyle = '#4a5563'; ctx.fillRect(sx, GROUND - 3, ex - sx, 14);
       ctx.fillStyle = '#ffffff';
       for (let x = sx + 20; x < ex - 30; x += 70) ctx.fillRect(x, GROUND + 3, 34, 3);
@@ -973,13 +1035,13 @@ export function createGame(canvas: HTMLCanvasElement, def: MissionDef, ac: GameA
       if (isLowLight(def.env)) drawRunwayLights(ctx, Math.max(sx, -20), Math.min(ex, VW + 20), GROUND - 3, t, opts.reducedMotion);
     };
     const windDir = def.lateral && def.lateral.wind < 0 ? -1 : 1;
-    if (def.takeoff) { runway(60, TAKEOFF_RUNWAY); drawAirport(ctx, 60, TAKEOFF_RUNWAY, cam, GROUND, VW, t, windDir, isLowLight(def.env), opts.reducedMotion); }
+    if (def.takeoff) { runway(60, TAKEOFF_RUNWAY); if (!r3) drawAirport(ctx, 60, TAKEOFF_RUNWAY, cam, GROUND, VW, t, windDir, isLowLight(def.env), opts.reducedMotion); }
     if (def.landing) {
       runway(level.runwayStart, level.runwayEnd);
-      drawAirport(ctx, level.runwayStart, level.runwayEnd, cam, GROUND, VW, t, windDir, isLowLight(def.env), opts.reducedMotion);
+      if (!r3) drawAirport(ctx, level.runwayStart, level.runwayEnd, cam, GROUND, VW, t, windDir, isLowLight(def.env), opts.reducedMotion);
       if (def.goAround && gaState === 'active') {
         const ox = (level.runwayStart + level.runwayEnd) / 2 - cam;
-        ctx.fillStyle = '#d6453d'; ctx.fillRect(ox - 24, GROUND - 14, 48, 14); ctx.fillStyle = '#ffffff'; ctx.fillRect(ox - 14, GROUND - 22, 24, 8);
+        if (!r3) { ctx.fillStyle = '#d6453d'; ctx.fillRect(ox - 24, GROUND - 14, 48, 14); ctx.fillStyle = '#ffffff'; ctx.fillRect(ox - 14, GROUND - 22, 24, 8); }
         label('RUNWAY OCCUPIED', ox, GROUND - 32, 12, '#ffffff', 'center', 800);
       }
       if (!def.goAround) {
@@ -1001,18 +1063,18 @@ export function createGame(canvas: HTMLCanvasElement, def: MissionDef, ac: GameA
     else {
       const fx = def.length - cam;
       if (fx < VW + 40) {
-        ctx.fillStyle = '#22364f'; ctx.fillRect(fx - 3, CEIL, 6, GROUND - CEIL);
-        for (let i = 0; i < 12; i++) { ctx.fillStyle = i % 2 ? '#ffffff' : '#0b2545'; ctx.fillRect(fx + 3, CEIL + i * 14, 34, 14); ctx.fillStyle = i % 2 ? '#0b2545' : '#ffffff'; ctx.fillRect(fx + 20, CEIL + i * 14, 17, 14); }
+        if (!r3) { ctx.fillStyle = '#22364f'; ctx.fillRect(fx - 3, CEIL, 6, GROUND - CEIL); }
+        if (!r3) for (let i = 0; i < 12; i++) { ctx.fillStyle = i % 2 ? '#ffffff' : '#0b2545'; ctx.fillRect(fx + 3, CEIL + i * 14, 34, 14); ctx.fillStyle = i % 2 ? '#0b2545' : '#ffffff'; ctx.fillRect(fx + 20, CEIL + i * 14, 17, 14); }
         label('FINISH', fx + 20, CEIL - 8, 13, '#0b2545', 'center', 800);
       }
     }
 
-    if (!lite) drawCloudLayer(ctx, VW, cam, cloudColor(def.env), true, def.seed + 3);
+    if (!lite && !r3) drawCloudLayer(ctx, VW, cam, cloudColor(def.env), true, def.seed + 3);
     // Gates
     for (const [gi, g] of level.gates.entries()) {
       const sx = g.x - cam;
       if (sx < -60 || sx > VW + 60) continue;
-      drawRing(g, sx, gi, 'back');
+      drawRing(g, sx, gi, r3 ? 'glyph' : 'back');
       const wpn = def.lateral?.waypoints?.[gi]; if (wpn) label(wpn.name, sx, g.y - g.r - 10, 12, '#ffffff', 'center', 800);
       if (def.showPressure) { const hpa = Math.round(isaPressure((GROUND - g.y - 14) * altScale)); panel(sx - 34, g.y - g.r - 30, 68, 22); label(`${hpa} hPa`, sx, g.y - g.r - 14, 12, '#fff', 'center'); }
     }
@@ -1022,7 +1084,10 @@ export function createGame(canvas: HTMLCanvasElement, def: MissionDef, ac: GameA
       const sx = o.x - cam;
       if (sx < -80 || sx > VW + 80) continue;
       const oy = obstacleY(o);
-      if (o.type === 'balloon') {
+      if (r3) {
+        // The 3D storm cloud flashes by itself; the bolt below it stays a 2D effect.
+        if (o.type === 'storm' && Math.sin(t * 5 + o.phase) > 0.75) { ctx.strokeStyle = '#ffe066'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(sx, oy + 12); ctx.lineTo(sx - 9, oy + 34); ctx.lineTo(sx + 3, oy + 34); ctx.lineTo(sx - 5, oy + 56); ctx.stroke(); }
+      } else if (o.type === 'balloon') {
         ctx.fillStyle = '#d6453d'; ctx.beginPath(); ctx.ellipse(sx, oy - 4, o.r - 2, o.r + 2, 0, 0, 6.3); ctx.fill();
         ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.ellipse(sx, oy - 4, (o.r - 2) * 0.4, o.r + 2, 0, 0, 6.3); ctx.fill();
         ctx.strokeStyle = '#5b4636'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(sx - 8, oy + o.r - 4); ctx.lineTo(sx - 5, oy + o.r + 8); ctx.moveTo(sx + 8, oy + o.r - 4); ctx.lineTo(sx + 5, oy + o.r + 8); ctx.stroke();
@@ -1059,20 +1124,17 @@ export function createGame(canvas: HTMLCanvasElement, def: MissionDef, ac: GameA
       drawTrail(ctx, trail, worldX, isNight(def.env));
     } else trail.length = 0;
     // Aircraft: its shadow on the ground, a gentle bob in flight, and the landing gear only when it is needed.
-    const gy0 = groundY(worldX + PLANE_X);
-    drawShadow(ctx, px, gy0, Math.max(0, gy0 - 14 - y), 60 * ac.size, isNight(def.env));
-    const flying = !onGround && state !== 'rollout';
-    const gear = !flying || phase === 'takeoff' || phase === 'approach' || phase === 'landing' || (phase === 'climb' && airborneAt !== null && worldX + PLANE_X < airborneAt + 500);
-    ctx.save();
-    ctx.translate(px, y + (opts.reducedMotion || !flying ? 0 : Math.sin(t * 1.7) * 1.2));
-    // The visible pitch eases towards the target, so the nose follows the climb smoothly (drawing only; the simulation never reads it).
-    const wantPitch = onGround || state === 'rollout' ? 0 : clamp(vy / 520, -0.45, 0.45);
-    visPitch = opts.reducedMotion ? wantPitch : visPitch + (wantPitch - visPitch) * 0.2;
-    ctx.rotate(visPitch);
-    if (invuln > 0 && Math.floor(t * 12) % 2 === 0) ctx.globalAlpha = 0.45;
-    drawAircraft(ctx, ac, opts.livery, opts.reducedMotion ? 0 : t, gear, isLowLight(def.env));
-    ctx.restore(); ctx.globalAlpha = 1;
-    for (const [gi, g] of level.gates.entries()) { const sx = g.x - cam; if (sx > -60 && sx < VW + 60) drawRing(g, sx, gi, 'front'); }
+    if (!r3) {
+      const gy0 = groundY(worldX + PLANE_X);
+      drawShadow(ctx, px, gy0, Math.max(0, gy0 - 14 - y), 60 * ac.size, isNight(def.env));
+      ctx.save();
+      ctx.translate(px, bobY);
+      ctx.rotate(visPitch);
+      if (invuln > 0 && Math.floor(t * 12) % 2 === 0) ctx.globalAlpha = 0.45;
+      drawAircraft(ctx, ac, opts.livery, opts.reducedMotion ? 0 : t, gear, isLowLight(def.env));
+      ctx.restore(); ctx.globalAlpha = 1;
+      for (const [gi, g] of level.gates.entries()) { const sx = g.x - cam; if (sx > -60 && sx < VW + 60) drawRing(g, sx, gi, 'front'); }
+    }
     drawBoosterEffects(cam, px);
     drawBursts(cam);
     drawFog(ctx, fogAmount, VW, top, VH, px);
@@ -1140,7 +1202,7 @@ export function createGame(canvas: HTMLCanvasElement, def: MissionDef, ac: GameA
   function frame(now: number) {
     raf = requestAnimationFrame(frame);
     const dt = Math.min(0.05, (now - last) / 1000 || 0);
-    last = now;
+    last = now; renderDt = dt;
     if (state === 'run' || state === 'rollout') update(dt);
     render();
   }
@@ -1171,6 +1233,7 @@ export function createGame(canvas: HTMLCanvasElement, def: MissionDef, ac: GameA
     resume() { if (state === 'paused') { state = landing ? 'rollout' : 'run'; last = performance.now(); audio.engineStart(ac.kind); } },
     destroy() {
       cancelAnimationFrame(raf); audio.engineStop();
+      destroyed = true; drop3d();
       window.removeEventListener('keydown', onKey); window.removeEventListener('keyup', onKey);
       canvas.removeEventListener('pointerdown', onDown); canvas.removeEventListener('pointermove', onMove);
       canvas.removeEventListener('pointerup', onUp); canvas.removeEventListener('pointercancel', onUp);
@@ -1181,7 +1244,7 @@ export function createGame(canvas: HTMLCanvasElement, def: MissionDef, ac: GameA
     setInput(i) { if (i.x !== undefined) input.x = i.x; if (i.y !== undefined) input.y = i.y; if (i.h !== undefined) input.h = i.h; },
     setThrottle(v) { thrTarget = v === null ? null : clamp(v, 0, 1); },
     goAround: () => goAroundNow(),
-    step(dt) { if (state === 'run' || state === 'rollout') update(Math.min(0.05, dt)); if (!opts.noRender) render(); },
+    step(dt) { renderDt = Math.min(0.05, dt); if (state === 'run' || state === 'rollout') update(Math.min(0.05, dt)); if (!opts.noRender) render(); },
     snapshot: () => ({ worldX, y, kt, state, hits, gates: level.gates.filter((g) => g.state === 'hit').length, onGround, lat, hdg, ga: gaState, strikes, bonus, thr, phase }),
   };
 }

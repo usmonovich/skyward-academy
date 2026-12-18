@@ -394,3 +394,10 @@ Audit: 30 mathematics and 36 physics lessons before this batch, 40 and 47 now (2
 - **PWA:** old builds of the same files are pruned from the offline cache; the app checks for a new version when it returns to the foreground and offers a reload when one takes over.
 - **Tests:** a new-learner journey through the real store with a reload, pause/resume and restart, hazards never on a mandatory ring, debrief objectives, calculator warnings.
 - Testing commands: `npx tsc --noEmit`, `npm test`, `npm run build`, `npm run inventory`.
+
+## Realistic 3D flight view
+- **What it is:** missions are drawn as a 3D world behind the 2D game layer, built with the same techniques as the AFTERFALL game: photographic HDR skies, height-blended ground textures (grass, forest floor, rock, sand, snow), atmospheric fog matched to the sky, soft sun shadows, sky-lit reflections, billboard pine and shrub forests, volumetric-looking cloud layers, water with moving waves, and a cloud sea at cruise altitude. Each of the 13 environments (open sky, countryside, airfield, mountains, coast, desert, sunset, high altitude, overcast, rain, night, golden hour, arctic) has its own sky, sun, land and relief.
+- **Gameplay is unchanged:** the 3D camera is fitted so the flight line maps exactly onto the 2D game, so rings, hazards, runways and collisions are where they were. The aircraft, runways, airport buildings, rings, balloons, birds, storm cells and masts are 3D models; the HUD, glide path and labels stay 2D.
+- **Settings and fallback:** Profile → Flight graphics switches between Realistic (default) and Classic (the previous 2D look). The 3D view is loaded as a separate chunk only when a mission starts. Where WebGL 2 is unavailable, it fails to start, or frames stay slow on "Auto" quality, the game falls back to the 2D view by itself.
+- **Assets:** textures and skies in `public/flight3d/` (about 4 MB) are CC0 from Poly Haven; see `public/flight3d/CREDITS.txt`.
+- **Checked:** 9 missions across the environments rendered in desktop Chrome with software rendering (1280×720 and a 390×844 phone viewport). Speed on real phones and GPUs was not measured.

@@ -123,7 +123,7 @@ export function FlightGame({ def, exitHref, nextHref, nextLabel }: { def: Missio
 
   useEffect(() => {
     if (run === 0 || !canvasRef.current) return;
-    const g = createGame(canvasRef.current, def, ac, { assisted, livery, reducedMotion, steer: stickOn ? 1 : p.settings.steering, quality: p.settings.quality, canvasDrag: !stickOn, reduceFlashing: !!p.settings.reduceFlashing || reducedMotion }, {
+    const g = createGame(canvasRef.current, def, ac, { assisted, livery, reducedMotion, steer: stickOn ? 1 : p.settings.steering, quality: p.settings.quality, canvasDrag: !stickOn, reduceFlashing: !!p.settings.reduceFlashing || reducedMotion, graphics: p.settings.graphics ?? 'realistic' }, {
       onMessage: setMessage,
       onBoosters: setBoost,
       onPhase: setFphase,
