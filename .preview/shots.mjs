@@ -41,7 +41,7 @@ async function fly(id, w, h, waits, graphics = 'realistic', skip = false, pvOff 
 }
 const list = process.argv.slice(2).filter((a) => !a.startsWith('land:'));
 const lands = process.argv.slice(2).filter((a) => a.startsWith('land:')).map((a) => a.slice(5));
-for (const off of ['', 'trees', 'clouds', 'craft', 'terrain', 'shadow', 'statics', 'sky', 'trees,clouds,craft,shadow,statics']) {
+for (const off of ['', 'geom', 'aniso', 'geom,aniso', 'terrain']) {
   try { await fly('m-phys-lift', 1280, 720, [500], 'realistic', false, off); } catch (e) { log.push(`off=${off} failed: ${e.message}`); }
 }
 writeFileSync('shots/log.txt', log.join('\n'));

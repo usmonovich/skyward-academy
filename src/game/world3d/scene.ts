@@ -117,6 +117,7 @@ function waveNormals(): THREE.DataTexture {
 
 export function createWorld3D(overlay: HTMLCanvasElement, setup: WorldSetup): World3D {
   const { def, ground } = setup;
+  const PVOFF = (typeof localStorage !== 'undefined' && localStorage.getItem('pvOff')) || ''; // PREVIEW ONLY
   let look: EnvLook = ENV_LOOK[def.env];
   // High-altitude flights cruise over a sea of cloud, unless the mission takes off or lands, which needs a high plateau.
   const cloudSea = def.env === 'highalt' && !def.takeoff && !def.landing;
@@ -233,7 +234,7 @@ export function createWorld3D(overlay: HTMLCanvasElement, setup: WorldSetup): Wo
   const tex = (name: string, srgb = true) => {
     let done: () => void = () => undefined; texLoads.push(new Promise<void>((ok) => { done = ok; setTimeout(ok, 15000); }));
     const t = keep(loader.load(`${ART}${name}.webp`, () => done(), undefined, () => done()));
-    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = aniso; if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = PVOFF.includes('aniso') ? 1 : aniso; if (srgb) t.colorSpace = THREE.SRGBColorSpace;
     return t;
   };
   const land = look.land;
@@ -254,8 +255,14 @@ export function createWorld3D(overlay: HTMLCanvasElement, setup: WorldSetup): Wo
     uRed: { value: land === 'canyon' ? 1 : 0 }, uCity: { value: land === 'city' ? 1 : 0 }, uWet: { value: wet ? 1 : 0 },
   };
   if (wet) terrainMat.roughness = 0.78;
+  const terrainDefs = [
+    snowAmount > 0 ? '#define SNOW\n#define SNOW_ON true' : '#define SNOW_ON false',
+    land === 'canyon' ? '#define RED\n#define RED_ON true' : '#define RED_ON false',
+    land === 'city' ? '#define CITY' : '', wet ? '#define WET' : '', tU.uFarm.value > 0 ? '#define FARM' : '',
+  ].join('\n');
   terrainMat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, tU);
+    sh.fragmentShader = terrainDefs + '\n' + sh.fragmentShader;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec4 aMix; varying vec4 vMix; varying vec3 vWPos; varying vec3 vWNorm;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMix = aMix; vWPos = position; vWNorm = normal;');
@@ -268,27 +275,33 @@ export function createWorld3D(overlay: HTMLCanvasElement, setup: WorldSetup): Wo
         vec3 two(sampler2D t, vec2 p, float k){ vec3 a = texture2D(t, p / k).rgb; vec3 b = texture2D(t, p / (k * 6.7) + .31).rgb; return a * mix(vec3(1.), b * 2.2, .4); }`)
       .replace('#include <map_fragment>', `
         vec2 wp = vec2(vWPos.x, vWPos.z);
+        // Only the features this landscape uses are compiled in, and a texture is read only where it shows.
+        vec4 m = vMix / max(.001, vMix.x + vMix.y + vMix.z + vMix.w);
         vec3 g = two(tGrass, wp, 190.);
-        vec3 f = two(tForest, wp, 160.) * vec3(.55, .62, .45);
-        vec3 r = two(tRock, wp, 260.);
-        vec3 s = two(tSand, wp, 210.);
+        vec3 f = m.y > .004 ? two(tForest, wp, 160.) * vec3(.55, .62, .45) : vec3(0.);
+        vec3 r = m.z > .004 || SNOW_ON ? two(tRock, wp, 260.) : vec3(.5);
+        vec3 s = m.w > .004 || RED_ON ? two(tSand, wp, 210.) : vec3(0.);
+        #ifdef FARM
         // Fields and meadows: patches of crops in different colours, seen from the air.
         vec2 cell = floor(vec2(wp.x / 900. + tn(wp / 2600.) * 1.7, wp.y / 520.));
         float hc = th(cell);
         vec3 crop = hc < .3 ? vec3(1.18, 1.08, .62) : hc < .55 ? vec3(.78, .95, .62) : hc < .7 ? vec3(.92, .78, .58) : vec3(1.);
         float farm = uFarm * smoothstep(-260., -700., vWPos.z);
         g *= mix(vec3(1.), crop, farm);
+        #endif
         g *= mix(vec3(.86, 1.06, .74), vec3(1.15, 1.02, .7), uDry);
         float macro = tn(wp / 3100.) * .5 + tn(wp / 900.) * .5;
         g *= .78 + .44 * macro;
+        #ifdef RED
         // Red-rock country: iron-red rock in layered bands, pale pink sand in the washes.
-        r = mix(r, r * vec3(1.32, .74, .5) * (.86 + .14 * sin(vWPos.y / 14. + tn(wp / 400.) * 3.)), uRed);
-        s = mix(s, s * vec3(1.18, .84, .66), uRed);
-        g = mix(g, s * vec3(1.05, .9, .75), uRed * .7);
-        vec4 m = vMix / max(.001, vMix.x + vMix.y + vMix.z + vMix.w);
+        r *= vec3(1.32, .74, .5) * (.86 + .14 * sin(vWPos.y / 14. + tn(wp / 400.) * 3.));
+        s *= vec3(1.18, .84, .66);
+        g = mix(g, s * vec3(1.05, .9, .75), .7);
+        #endif
         vec3 col = g * m.x + f * m.y + r * m.z + s * m.w;
+        #ifdef CITY
         // City: blocks of grey roofs and car parks between streets, with green parks, beyond the airport.
-        float city = uCity * smoothstep(-500., -1100., vWPos.z);
+        float city = smoothstep(-500., -1100., vWPos.z);
         if (city > 0.) {
           vec2 blk = vec2(wp.x / 420., wp.y / 300.);
           float street = max(step(fract(blk.x), .07), step(fract(blk.y), .09));
@@ -297,13 +310,18 @@ export function createWorld3D(overlay: HTMLCanvasElement, setup: WorldSetup): Wo
           vec3 urban = mix(mix(lot, g, park), vec3(.2, .21, .23), street);
           col = mix(col, urban, city * (1. - m.z));
         }
-        col *= 1. - uWet * .22;
+        #endif
+        #ifdef WET
+        col *= .78;
+        #endif
+        #ifdef SNOW
         float slope = 1. - normalize(vWNorm).y;
         float snow = uSnow * smoothstep(uSnowLine, uSnowLine + 500., vWPos.y + tn(wp / 700.) * 400.) * (1. - smoothstep(mix(.45, .2, uSnowPatch), mix(.7, .42, uSnowPatch), slope));
         // Wind-scoured patches on open snowfields, so the land keeps some shape.
-        snow *= 1. - uSnowPatch * .55 * smoothstep(.55, .8, tn(wp / 900. + 3.1) * .65 + tn(wp / 230.) * .35);
+        if (uSnowPatch > 0.) snow *= 1. - .55 * smoothstep(.55, .8, tn(wp / 900. + 3.1) * .65 + tn(wp / 230.) * .35);
         vec3 snowCol = vec3(.9, .93, .98) * (.82 + .25 * dot(r, vec3(.33)));
         col = mix(col, snowCol, snow);
+        #endif
         diffuseColor.rgb *= col;`);
   };
 
@@ -336,7 +354,7 @@ export function createWorld3D(overlay: HTMLCanvasElement, setup: WorldSetup): Wo
     for (let r = 0; r < zs.length; r++) {
       const Z = zs[r]; const k = (CAM_D - Z) / CAM_D; const w = halfW * k;
       // Columns sit on a fixed world grid for each row, so the ground never slides when the band is rebuilt further on.
-      const dx = snapFirst !== null && Z <= 0 ? snapFirst * k : snapStep((2 * w) / (cols - 3));
+      const dx = snapFirst !== null && Z <= 0 ? snapFirst * k : PVOFF.includes('geom') ? (2 * w) / (cols - 1) : snapStep((2 * w) / (cols - 3));
       const x0 = Math.floor((cx - w) / dx) * dx;
       const step = dx;
       for (let c = 0; c < cols; c++) {
@@ -911,7 +929,7 @@ export function createWorld3D(overlay: HTMLCanvasElement, setup: WorldSetup): Wo
     // Terrain, trees and clouds are built for a stretch wider than the view and rebuilt only when the camera nears its
     // edge, one part per frame, so no frame does all the work. Columns are on a fixed world grid, so nothing jumps.
     const halfW = VW * 0.65;
-    const halfB = halfW * 1.4;
+    const halfB = halfW * (PVOFF.includes('geom') ? 1.0 : 1.4);
     const ybot = ground - VH + oy;
     const kBot = (smCy - ybot) / Math.max(20, smCy);
     // How close to the camera the ground must reach to fill the bottom of the view, in steps so it changes rarely.
