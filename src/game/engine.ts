@@ -402,10 +402,12 @@ export function createGame(canvas: HTMLCanvasElement, def: MissionDef, ac: GameA
     }).catch(() => { /* stays 2D */ });
   }
   // PREVIEW ONLY (never on main): start near the approach so screenshots can show the landing.
-  if (typeof localStorage !== 'undefined' && localStorage.getItem('pvSkip') && def.landing) {
-    worldX = level.runwayStart - 1500 - PLANE_X; onGround = false; airborneAt = 0; y = GROUND - 14 - 150;
-    kt = ac.minKt + range * 0.35;
+  const PVSKIP = typeof localStorage !== 'undefined' ? localStorage.getItem('pvSkip') : null;
+  if (PVSKIP === 'land' && def.landing) {
+    worldX = level.runwayStart - 420 - PLANE_X; onGround = false; airborneAt = 0; y = GROUND - 14 - 40;
+    kt = ac.minKt + range * 0.25;
   }
+  if (PVSKIP === 'tor' && def.weather?.tornado) { worldX = def.weather.tornado.at * def.length - 900; }
   const phaseNow = (): PhaseId => phaseAt(def, { wx: worldX + PLANE_X, onGround, airborneAt, rollout: state === 'rollout', ended: state === 'ended', approachFrom: apStart });
   function trackPhase() {
     const p = phaseNow();
@@ -1223,7 +1225,7 @@ export function createGame(canvas: HTMLCanvasElement, def: MissionDef, ac: GameA
 
   function frame(now: number) {
     raf = requestAnimationFrame(frame);
-    const dt = Math.min(0.05, (now - last) / 1000 || 0);
+    const dt = PVSKIP ? 0.3 : Math.min(0.05, (now - last) / 1000 || 0); // PREVIEW ONLY: fast-forward for screenshots
     last = now; renderDt = dt;
     if (state === 'run' || state === 'rollout') update(dt);
     render();

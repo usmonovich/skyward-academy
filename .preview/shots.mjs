@@ -18,7 +18,7 @@ async function fly(id, w, h, waits, graphics = 'realistic', skip = false, pvOff 
     for (const l of seed.lessons) p.lessons[l] = { passed: true, best: 100, attempts: 1 };
     for (const e of seed.english) p.english[e] = { done: true, best: 100 };
     p.seenTutorial = true; p.settings.quality = 'high'; p.settings.graphics = graphics; p.settings.assisted = !!skip;
-    if (skip) localStorage.setItem('pvSkip', '1'); else localStorage.removeItem('pvSkip');
+    if (skip) localStorage.setItem('pvSkip', skip); else localStorage.removeItem('pvSkip');
     if (pvOff) localStorage.setItem('pvOff', pvOff); else localStorage.removeItem('pvOff');
     localStorage.setItem('skyward.v1', JSON.stringify(r));
   }, { seed, graphics, skip, pvOff });
@@ -34,20 +34,19 @@ async function fly(id, w, h, waits, graphics = 'realistic', skip = false, pvOff 
   const fps = await page.evaluate(() => new Promise((r) => { let n = 0; const t0 = performance.now(); let worst = 0; let lt = t0; function f() { const now = performance.now(); worst = Math.max(worst, now - lt); lt = now; n++; if (now - t0 < 4000) requestAnimationFrame(f); else r({ fps: +(n / ((now - t0) / 1000)).toFixed(2), worst: Math.round(worst) }); } requestAnimationFrame(f); }));
   log.push(`${id} ${graphics}${skip ? ' land' : ''} off=${pvOff} fps ${JSON.stringify(fps)}`);
   let i = 0;
-  for (const ms of waits) { await page.waitForTimeout(ms); await page.screenshot({ timeout: 90000, path: `shots/${id}-${w}x${h}-${graphics}${skip ? '-land' : ''}-${i++}.png` }); }
+  for (const ms of waits) { await page.waitForTimeout(ms); await page.screenshot({ timeout: 90000, path: `shots/${id}-${w}x${h}-${graphics}${skip ? '-' + skip : ''}-${i++}.png` }); }
   const glc = await page.evaluate(() => document.querySelectorAll('canvas').length);
   log.push(`${id} ${w}x${h}: ${glc} canvases`);
   await page.close();
 }
 const list = process.argv.slice(2).filter((a) => !a.startsWith('land:'));
 const lands = process.argv.slice(2).filter((a) => a.startsWith('land:')).map((a) => a.slice(5));
-try { await fly('m-phys-lift', 1280, 720, [500], 'realistic', false, ''); } catch (e) { log.push(`lift failed: ${e.message}`); }
-for (const id of ['w-hurricane-diversion', 'w-city-dusk-approach', 'w-canyon-airstrip', 'w-tornado-warning', 'm-math-halving']) {
-  try { await fly(id, 1280, 720, [3000, 6000]); } catch (e) { log.push(`${id} failed: ${e.message}`); }
+for (const id of ['w-city-dusk-approach', 'w-canyon-airstrip']) {
+  try { await fly(id, 1280, 720, [3000, 5000]); } catch (e) { log.push(`${id} failed: ${e.message}`); }
 }
-for (const id of ['w-city-dusk-approach', 'w-snow-landing']) {
-  try { await fly(id, 1280, 720, [3000, 4000, 4000, 4000], 'realistic', true); } catch (e) { log.push(`${id} land failed: ${e.message}`); }
+for (const id of ['w-city-dusk-approach', 'w-snow-landing', 'w-storm-landing']) {
+  try { await fly(id, 1280, 720, [2500, 4000, 4000, 5000], 'realistic', 'land'); } catch (e) { log.push(`${id} land failed: ${e.message}`); }
 }
-try { await fly('m-phys-lift', 390, 844, [3000]); } catch (e) { log.push(`portrait failed: ${e.message}`); }
+try { await fly('w-tornado-warning', 1280, 720, [3000, 5000], 'realistic', 'tor'); } catch (e) { log.push(`tornado failed: ${e.message}`); }
 writeFileSync('shots/log.txt', log.join('\n'));
 await browser.close();

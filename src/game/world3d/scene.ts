@@ -278,7 +278,9 @@ export function createWorld3D(overlay: HTMLCanvasElement, setup: WorldSetup): Wo
         vec4 m = vMix / max(.001, vMix.x + vMix.y + vMix.z + vMix.w);
         vec3 g = two(tGrass, wp, 190.);
         vec3 f = m.y > .004 ? two(tForest, wp, 160.) * vec3(.55, .62, .45) : vec3(0.);
-        vec3 r = m.z > .004 || SNOW_ON ? two(tRock, wp, 260.) : vec3(.5);
+        float slope0 = 1. - normalize(vWNorm).y;
+        vec2 rp = mix(wp, vec2(wp.x + wp.y * .6, vWPos.y * 1.4), smoothstep(.3, .65, slope0));
+        vec3 r = m.z > .004 || SNOW_ON ? two(tRock, rp, 260.) : vec3(.5);
         vec3 s = m.w > .004 || RED_ON ? two(tSand, wp, 210.) : vec3(0.);
         #ifdef FARM
         // Fields and meadows: patches of crops in different colours, seen from the air.
@@ -693,11 +695,13 @@ export function createWorld3D(overlay: HTMLCanvasElement, setup: WorldSetup): Wo
   const MAX_B = 700;
   const bMeshes = bTypes.map((bt, ti) => {
     const facade = (lit: boolean) => keep(canvasTex(128, 128, (c) => {
-      c.fillStyle = lit ? '#000000' : bt.glass ? '#5f7891' : ti === 0 ? '#b9aa94' : '#9c9a97'; c.fillRect(0, 0, 128, 128);
+      // Walls are near white (each building gets its own tint); windows are dark glass, a few lit at dusk.
+      c.fillStyle = lit ? '#000000' : bt.glass ? '#4a5d72' : '#e4e2dd'; c.fillRect(0, 0, 128, 128);
+      if (bt.glass && !lit) { for (let yy = 0; yy < 8; yy++) { c.fillStyle = '#c9d2da'; c.fillRect(0, yy * 16, 128, 2); } }
       for (let yy = 0; yy < 8; yy++) for (let xx = 0; xx < 6; xx++) {
-        const on = hash2(xx + ti * 17, yy) > 0.45;
-        c.fillStyle = lit ? (on ? (hash2(xx, yy + 9) > 0.5 ? '#ffd28a' : '#ffe9c4') : '#000000') : bt.glass ? '#2c3e52' : '#3c4652';
-        c.fillRect(6 + xx * 20, 5 + yy * 15.5, bt.glass ? 18 : 12, bt.glass ? 13 : 9);
+        const on = hash2(xx + ti * 17, yy) > 0.7;
+        c.fillStyle = lit ? (on ? (hash2(xx, yy + 9) > 0.5 ? '#ffcf86' : '#ffe2b0') : '#000000') : bt.glass ? (hash2(xx, yy) > 0.5 ? '#2a3a4c' : '#33475c') : '#56606b';
+        if (bt.glass) c.fillRect(xx * 21 + 1, 3 + yy * 16, 20, 12); else c.fillRect(7 + xx * 20, 5 + yy * 16, 10, 8);
       }
       c.fillStyle = lit ? '#000000' : '#6b6e72'; c.fillRect(0, 0, 4, 4); // roof patch, read by the top faces
     }));
@@ -707,7 +711,7 @@ export function createWorld3D(overlay: HTMLCanvasElement, setup: WorldSetup): Wo
     // Top and bottom faces sample the plain roof patch instead of windows.
     const uv = g.attributes.uv as THREE.BufferAttribute;
     for (let i = 8; i < 16; i++) uv.setXY(i, 0.01 / bt.rx, 0.995 / bt.ry);
-    const m = keep(new THREE.MeshStandardMaterial({ map, emissiveMap: em, emissive: '#ffffff', emissiveIntensity: lowLight ? 0.85 : 0, roughness: bt.glass ? 0.25 : 0.7, metalness: bt.glass ? 0.4 : 0.05 }));
+    const m = keep(new THREE.MeshStandardMaterial({ map, emissiveMap: em, emissive: '#ffffff', emissiveIntensity: lowLight ? 0.55 : 0, roughness: bt.glass ? 0.18 : 0.75, metalness: bt.glass ? 0.5 : 0.05 }));
     const im = new THREE.InstancedMesh(g, m, MAX_B); im.frustumCulled = false; im.count = 0; im.castShadow = shadows; im.receiveShadow = shadows;
     im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(MAX_B * 3), 3);
     scene.add(im); return im;
@@ -725,7 +729,9 @@ export function createWorld3D(overlay: HTMLCanvasElement, setup: WorldSetup): Wo
         const down = smooth(0.45, 0.75, fbm(X / 7000 + tc.seed, Zj / 5000, 3));
         if (hash2(i + 502, li) > 0.55 + down * 0.4) continue;
         const r = hash2(i + 503, li);
-        const ti = r < 0.25 + down * 0.55 ? (down > 0.45 && hash2(i, li + 504) > 0.35 ? 2 : 1) : 0;
+        let ti = r < 0.25 + down * 0.55 ? (down > 0.45 && hash2(i, li + 504) > 0.35 ? 2 : 1) : 0;
+        // Low blocks near the airport, mid-rise further out, towers only downtown in the distance.
+        if (Zj > -1500) ti = 0; else if (Zj > -2600 && ti === 2) ti = 1;
         if (counts[ti] >= MAX_B) continue;
         const bt = bTypes[ti];
         const bw = bt.w[0] + hash2(i, li + 505) * (bt.w[1] - bt.w[0]);
@@ -734,8 +740,11 @@ export function createWorld3D(overlay: HTMLCanvasElement, setup: WorldSetup): Wo
         const gy = heightAt(tc, X, Zj);
         m4.compose(v3.set(X, gy - 2, Zj), q.identity(), s3.set(bw, bh, bw * (0.8 + hash2(i, li + 507) * 0.5)));
         const im = bMeshes[ti]; im.setMatrixAt(counts[ti], m4);
-        const tone = 0.82 + hash2(i, li + 508) * 0.3;
-        im.setColorAt(counts[ti]++, col.setRGB(tone, tone * (0.96 + hash2(i, li + 509) * 0.06), tone * (0.94 + hash2(i, li + 510) * 0.1)));
+        // Wall colours: pale concrete, sand, brick red, grey; glass towers stay close to their own colour.
+        const pal = [[0.95, 0.93, 0.88], [0.86, 0.78, 0.66], [0.72, 0.46, 0.38], [0.7, 0.72, 0.74], [0.9, 0.86, 0.8]][Math.floor(hash2(i, li + 508) * 5)];
+        const tone = 0.85 + hash2(i, li + 509) * 0.2;
+        if (ti === 2) im.setColorAt(counts[ti]++, col.setRGB(tone, tone, tone));
+        else im.setColorAt(counts[ti]++, col.setRGB(pal[0] * tone, pal[1] * tone, pal[2] * tone));
       }
     }
     bMeshes.forEach((im, ti) => { im.count = counts[ti]; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; });
