@@ -1,0 +1,6 @@
+hangar click 2: locator.click: Timeout 10000ms exceeded.
+Call log:
+  - waiting for getByRole('bu
+hangar click 5: locator.click: Timeout 10000ms exceeded.
+Call log:
+  - waiting for getByRole('bu
