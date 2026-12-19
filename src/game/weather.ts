@@ -3,7 +3,7 @@
 import type { EnvId, WeatherDef } from '../types';
 
 /** Environments that are dim enough that runway lights and aircraft lights are drawn. */
-export const isLowLight = (env: EnvId): boolean => env === 'night' || env === 'rain' || env === 'overcast' || env === 'sunset';
+export const isLowLight = (env: EnvId): boolean => env === 'night' || env === 'rain' || env === 'overcast' || env === 'sunset' || env === 'city';
 export const isNight = (env: EnvId): boolean => env === 'night';
 
 export const cloudColor = (env: EnvId): string => {
@@ -23,6 +23,8 @@ export const ENV_NOTES: Partial<Record<EnvId, string>> = {
   night: 'Night flying with stars, runway lights and aircraft lights. Rings glow so they stay easy to see.',
   golden: 'Low golden sun. Warm light and long shadows, with the same handling as any clear day.',
   arctic: 'Cold, bright snow and ice with a pale sky. Visual only.',
+  city: 'A city at dusk: lit windows, street lights and runway lights. Visual only.',
+  canyon: 'Red-rock mesas and canyons. The 3D view shows the rock; the flight uses the mission\'s own terrain.',
 };
 
 /** Stars and moon glow, drawn on top of the sky gradient and below the clouds. */
@@ -89,7 +91,7 @@ export function drawTrail(ctx: CanvasRenderingContext2D, pts: { x: number; y: nu
 export const WEATHER_NAME: Record<EnvId, string> = {
   sky: 'Clear skies', countryside: 'Clear, light wind', mountains: 'Mountain air', coast: 'Sea breeze', desert: 'Hot, rising air',
   sunset: 'Clear, low sun', airfield: 'Clear, light wind', highalt: 'High altitude, cold', overcast: 'Overcast', rain: 'Rain',
-  night: 'Night, clear', golden: 'Golden hour', arctic: 'Cold, snow cover',
+  night: 'Night, clear', golden: 'Golden hour', arctic: 'Cold, snow cover', city: 'City at dusk', canyon: 'Hot, gusty canyon air',
 };
 
 /* ================================================================== weather layers (Batch 4) */
@@ -109,8 +111,8 @@ export function drawPrecip(ctx: CanvasRenderingContext2D, w: WeatherDef | undefi
       ctx.strokeStyle = `rgba(214,226,242,${L.a})`; ctx.lineWidth = L.lw; ctx.beginPath();
       const n = Math.floor(total / 3);
       for (let i = 0; i < n; i++) {
-        const sp = (560 + (i % 5) * 70) * L.k; const slant = (w.rain === 'heavy' ? 9 : 5) * L.k;
-        const x = ((i * 131 + li * 47 - t * 140 * L.k * (still ? 0 : 1)) % (wd + 60) + wd + 60) % (wd + 60) - 30;
+        const sp = (560 + (i % 5) * 70) * L.k; const slant = (w.hurricane ? 26 : w.rain === 'heavy' ? 9 : 5) * L.k;
+        const x = ((i * 131 + li * 47 - t * (w.hurricane ? 420 : 140) * L.k * (still ? 0 : 1)) % (wd + 60) + wd + 60) % (wd + 60) - 30;
         const y = ((i * 71 + li * 29 + t * sp * (still ? 0 : 1)) % (groundY + 40));
         ctx.moveTo(x, y); ctx.lineTo(x - slant, y + L.len);
       }
@@ -122,7 +124,7 @@ export function drawPrecip(ctx: CanvasRenderingContext2D, w: WeatherDef | undefi
     ctx.fillStyle = 'rgba(255,255,255,0.85)';
     for (let i = 0; i < n; i++) {
       const depth = 0.5 + (i % 3) * 0.25;
-      const x = ((i * 97 - t * 50 * depth * (still ? 0 : 1) + Math.sin(t * 1.3 + i) * 12 * (still ? 0 : 1)) % (wd + 20) + wd + 20) % (wd + 20) - 10;
+      const x = ((i * 97 - t * (w.hurricane ? 260 : 50) * depth * (still ? 0 : 1) + Math.sin(t * 1.3 + i) * 12 * (still ? 0 : 1)) % (wd + 20) + wd + 20) % (wd + 20) - 10;
       const y = ((i * 53 + t * 60 * depth * (still ? 0 : 1)) % (groundY + 20));
       ctx.beginPath(); ctx.arc(x, y, 1.2 + depth * 1.4, 0, 6.3); ctx.fill();
     }
@@ -235,6 +237,7 @@ export const WEATHER_NOTES = {
   fog: 'Fog and low visibility: if the visibility is below what your approach needs, you do not continue. You hold or divert.',
   turbulence: 'Turbulence: keep the wings level, make small, smooth corrections and do not chase every bump.',
   rain: 'Heavy rain reduces visibility through the windscreen and can hide other weather.',
+  hurricane: 'Hurricanes are avoided, not flown near: aircraft leave or land well before the strong wind arrives, and airports close as it nears. This wind and sea are a visual approximation.',
   snow: "Snow and visible moisture below freezing can mean icing. Leave icing conditions early and use the aircraft's ice protection as its manual says.",
 } as const;
 
@@ -247,6 +250,7 @@ export function weatherEffects(w: WeatherDef | undefined): { handling: string[];
   if (w.fog) handling.push(w.fog >= 0.5 ? 'low visibility: hazards show late' : 'haze: hazards show late');
   if (w.rain) visual.push(`${w.rain} rain`);
   if (w.snow) visual.push('snow');
+  if (w.hurricane) visual.push('hurricane wind and sea');
   if (w.storm) visual.push('storm cloud');
   if (w.lightning) visual.push('lightning');
   return { handling, visual };

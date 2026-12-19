@@ -92,7 +92,7 @@ export interface EncyclopediaEntry {
   specs: [string, string][]; systems: string[]; lessons: string[]; art: string; note: string;
 }
 
-export type EnvId = 'sky' | 'countryside' | 'mountains' | 'coast' | 'desert' | 'sunset' | 'airfield' | 'highalt' | 'overcast' | 'rain' | 'night' | 'golden' | 'arctic';
+export type EnvId = 'sky' | 'countryside' | 'mountains' | 'coast' | 'desert' | 'sunset' | 'airfield' | 'highalt' | 'overcast' | 'rain' | 'night' | 'golden' | 'arctic' | 'city' | 'canyon';
 export type ObstacleType = 'storm' | 'balloon' | 'birds' | 'tower';
 
 /**
@@ -129,6 +129,8 @@ export interface WeatherDef {
   turbulence?: number;
   /** Arcade tornado beside the route (needs the sideways track model). at: fraction of the route; lat: track position; radius: danger area. */
   tornado?: { at: number; lat: number; radius: number };
+  /** Hurricane-force wind on the coast: rain driven sideways, a breaking sea, bending trees and racing low cloud (visual; pair it with turbulence and gusts for the handling). */
+  hurricane?: boolean;
 }
 
 export interface MissionDef {

@@ -1,0 +1,50 @@
+// Preview only: flies a few missions in Chrome (software WebGL) and saves screenshots.
+import { chromium } from 'playwright-core';
+import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
+const seed = JSON.parse(readFileSync('.preview/seed.json', 'utf8').trim().split('\n').pop());
+const BASE = 'http://localhost:4173/';
+mkdirSync('shots', { recursive: true });
+const browser = await chromium.launch({ channel: 'chrome', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+const log = [];
+async function fly(id, w, h, waits, graphics = 'realistic', skip = false) {
+  const page = await browser.newPage({ viewport: { width: w, height: h } });
+  page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') log.push(`${id} ${m.type()}: ${m.text()}`); });
+  page.on('pageerror', (e) => log.push(`${id} pageerror: ${e.message}`));
+  await page.goto(BASE + '#/');
+  await page.waitForTimeout(1500);
+  await page.evaluate(({ seed, graphics, skip }) => {
+    const r = JSON.parse(localStorage.getItem('skyward.v1') || 'null') || { active: 'pv', profiles: { pv: { id: 'pv', name: 'Preview', guest: true, created: Date.now(), xp: 0, lessons: {}, english: {}, settings: {} } } };
+    const p = r.profiles[r.active]; p.english = p.english || {}; p.settings = p.settings || {};
+    for (const l of seed.lessons) p.lessons[l] = { passed: true, best: 100, attempts: 1 };
+    for (const e of seed.english) p.english[e] = { done: true, best: 100 };
+    p.seenTutorial = true; p.settings.quality = 'high'; p.settings.graphics = graphics; p.settings.assisted = !!skip;
+    if (skip) localStorage.setItem('pvSkip', '1'); else localStorage.removeItem('pvSkip');
+    localStorage.setItem('skyward.v1', JSON.stringify(r));
+  }, { seed, graphics, skip });
+  await page.goto(BASE + '#/fly/' + id);
+  await page.reload();
+  await page.waitForTimeout(1500);
+  await page.waitForSelector('.splash', { state: 'detached', timeout: 15000 }).catch(() => {});
+  const guest = page.getByRole('button', { name: /Continue as guest/ });
+  if (await guest.count()) { await guest.first().click(); await page.waitForTimeout(800); }
+  await page.getByRole('button', { name: /Start mission/ }).first().click({ timeout: 15000 });
+  const guest2 = page.getByRole('button', { name: /Continue as guest/ });
+  if (await guest2.count()) { await guest2.first().click(); }
+  let i = 0;
+  for (const ms of waits) { await page.waitForTimeout(ms); await page.screenshot({ path: `shots/${id}-${w}x${h}-${graphics}${skip ? '-land' : ''}-${i++}.png` }); }
+  const glc = await page.evaluate(() => document.querySelectorAll('canvas').length);
+  log.push(`${id} ${w}x${h}: ${glc} canvases`);
+  await page.close();
+}
+const list = process.argv.slice(2).filter((a) => !a.startsWith('land:'));
+const lands = process.argv.slice(2).filter((a) => a.startsWith('land:')).map((a) => a.slice(5));
+for (const id of list) {
+  try { await fly(id, 1280, 720, [5000, 7000]); } catch (e) { log.push(`${id} failed: ${e.message}`); }
+}
+for (const id of lands) {
+  try { await fly(id, 1280, 720, [4000, 3000, 3000, 3000], 'realistic', true); } catch (e) { log.push(`${id} land failed: ${e.message}`); }
+}
+try { await fly(list[0], 390, 844, [6000]); } catch (e) { log.push(`portrait failed: ${e.message}`); }
+try { await fly(list[0], 1280, 720, [5000], 'classic'); } catch (e) { log.push(`classic failed: ${e.message}`); }
+writeFileSync('shots/log.txt', log.join('\n'));
+await browser.close();

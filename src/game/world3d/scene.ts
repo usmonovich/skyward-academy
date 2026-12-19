@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import type { GameAircraft, MissionDef } from '../../types';
 import { buildCraft, disposeCraft, type Craft } from './craft';
-import { CAM_D, ENV_LOOK, cameraHeight, fbm, frustumFor, hash2, heightAt, shoreZ, smooth, sunDirection, treeDensity, type EnvLook, type TerrainCtx } from './math';
+import { CAM_D, ENV_LOOK, cameraHeight, fbm, flatDistance, frustumFor, hash2, heightAt, shoreZ, smooth, sunDirection, treeDensity, type EnvLook, type TerrainCtx } from './math';
 
 export interface GateLike { x: number; y: number; r: number; kind: string; state: 'open' | 'hit' | 'missed' }
 export interface ObstacleLike { x: number; y: number; r: number; type: string; phase: number; h: number }
@@ -22,6 +22,10 @@ export interface WorldSetup {
   runways: [number, number][];
   /** Landing runway (for the closed-runway vehicle and approach lights), if any. */
   landing: [number, number] | null;
+  /** The runway the mission lands on (approach lights, slope lights, touchdown markings), if any. */
+  approach?: [number, number] | null;
+  /** Tornado beside the route: world x, sideways offset (track units) and danger radius. */
+  tornado?: { x: number; lat: number; radius: number } | null;
   finishX: number | null;
   ringStyle: (kind: string) => { color: string; dash: number[] };
   lowLight: boolean;
@@ -30,7 +34,9 @@ export interface WorldSetup {
 
 export interface WorldFrame {
   VW: number; VH: number; oy: number; cam: number; t: number; dt: number;
-  plane: { x: number; y: number; pitch: number; gear: boolean; flying: boolean; hidden: boolean; thrust: number };
+  plane: { x: number; y: number; pitch: number; gear: boolean; flying: boolean; hidden: boolean; thrust: number; flaps?: number; elev?: number; landingLight?: boolean };
+  /** Approach-slope lights: white lights out of four (-1 when not guiding). */
+  papi?: number;
   /** Per gate: current radius (the magnet widens golden rings), and the hit effect. */
   gateFx: { r: number; scale: number; alpha: number }[];
   obstacleY: (i: number) => number;
@@ -115,8 +121,14 @@ export function createWorld3D(overlay: HTMLCanvasElement, setup: WorldSetup): Wo
   // High-altitude flights cruise over a sea of cloud, unless the mission takes off or lands, which needs a high plateau.
   const cloudSea = def.env === 'highalt' && !def.takeoff && !def.landing;
   if (def.env === 'highalt' && !cloudSea) look = { ...look, land: 'snow' };
-  if (def.weather?.storm) look = { ...look, deck: 1, desat: 0.85, tint: [0.33, 0.36, 0.42], sun: 0.3, fog: Math.max(look.fog, 1.1e-4) };
+  const WXD = def.weather;
+  if (WXD?.snow && look.land !== 'dunes' && look.land !== 'beach') look = { ...look, land: look.land === 'alpine' ? 'alpine' : 'snow', deck: Math.max(look.deck, 0.85), desat: 0.6, tint: [0.74, 0.78, 0.86], sun: 0.7, trees: Math.max(look.trees, 0.35), fog: Math.max(look.fog, 6e-5) };
+  if (WXD?.hurricane) look = { ...look, deck: 1, desat: 0.9, tint: [0.28, 0.31, 0.36], sun: 0.2, fog: Math.max(look.fog, 1.5e-4) };
+  else if (WXD?.storm) look = { ...look, deck: 1, desat: 0.85, tint: [0.33, 0.36, 0.42], sun: 0.3, fog: Math.max(look.fog, 1.1e-4) };
   else if (def.weather?.rain && look.deck < 0.6) look = { ...look, deck: 0.8, desat: 0.7, tint: [0.55, 0.58, 0.64], sun: 0.6, fog: Math.max(look.fog, 7e-5) };
+  // How hard the wind blows in the scenery (trees, clouds, sea, windsock), and whether surfaces are wet.
+  const windK = WXD?.hurricane ? 1 : WXD?.storm ? 0.5 : WXD?.rain === 'heavy' ? 0.35 : WXD?.turbulence ? 0.3 : 0.1;
+  const wet = !!(WXD?.rain || WXD?.storm || WXD?.hurricane) || def.env === 'rain';
   const tc: TerrainCtx = { look, seed: def.seed % 97, profile: setup.profile, flats: setup.runways.map(([a, b]) => [a - 200, b + 900]) };
 
   let isFailed = false; let isReady = false; let disposed = false;
@@ -238,8 +250,10 @@ export function createWorld3D(overlay: HTMLCanvasElement, setup: WorldSetup): Wo
   const tU = {
     tGrass: { value: T.grass }, tForest: { value: T.forest }, tRock: { value: T.rock }, tSand: { value: T.sand },
     uSnow: { value: snowAmount }, uSnowLine: { value: snowLine }, uSnowPatch: { value: land === 'snow' ? 1 : 0 }, uFarm: { value: land === 'farm' ? 1 : land === 'meadow' ? 0.45 : 0 },
-    uDry: { value: land === 'dunes' ? 1 : def.env === 'golden' || def.env === 'sunset' ? 0.25 : 0 },
+    uDry: { value: land === 'dunes' ? 1 : land === 'canyon' ? 0.6 : def.env === 'golden' || def.env === 'sunset' ? 0.25 : 0 },
+    uRed: { value: land === 'canyon' ? 1 : 0 }, uCity: { value: land === 'city' ? 1 : 0 }, uWet: { value: wet ? 1 : 0 },
   };
+  if (wet) terrainMat.roughness = 0.78;
   terrainMat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, tU);
     sh.vertexShader = sh.vertexShader
@@ -247,7 +261,7 @@ export function createWorld3D(overlay: HTMLCanvasElement, setup: WorldSetup): Wo
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMix = aMix; vWPos = position; vWNorm = normal;');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
-        uniform sampler2D tGrass, tForest, tRock, tSand; uniform float uSnow, uSnowLine, uSnowPatch, uFarm, uDry;
+        uniform sampler2D tGrass, tForest, tRock, tSand; uniform float uSnow, uSnowLine, uSnowPatch, uFarm, uDry, uRed, uCity, uWet;
         varying vec4 vMix; varying vec3 vWPos; varying vec3 vWNorm;
         float th(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
         float tn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(th(i),th(i+vec2(1,0)),f.x),mix(th(i+vec2(0,1)),th(i+vec2(1,1)),f.x),f.y); }
@@ -267,8 +281,23 @@ export function createWorld3D(overlay: HTMLCanvasElement, setup: WorldSetup): Wo
         g *= mix(vec3(.86, 1.06, .74), vec3(1.15, 1.02, .7), uDry);
         float macro = tn(wp / 3100.) * .5 + tn(wp / 900.) * .5;
         g *= .78 + .44 * macro;
+        // Red-rock country: iron-red rock in layered bands, pale pink sand in the washes.
+        r = mix(r, r * vec3(1.32, .74, .5) * (.86 + .14 * sin(vWPos.y / 14. + tn(wp / 400.) * 3.)), uRed);
+        s = mix(s, s * vec3(1.18, .84, .66), uRed);
+        g = mix(g, s * vec3(1.05, .9, .75), uRed * .7);
         vec4 m = vMix / max(.001, vMix.x + vMix.y + vMix.z + vMix.w);
         vec3 col = g * m.x + f * m.y + r * m.z + s * m.w;
+        // City: blocks of grey roofs and car parks between streets, with green parks, beyond the airport.
+        float city = uCity * smoothstep(-500., -1100., vWPos.z);
+        if (city > 0.) {
+          vec2 blk = vec2(wp.x / 420., wp.y / 300.);
+          float street = max(step(fract(blk.x), .07), step(fract(blk.y), .09));
+          float park = step(.78, th(floor(blk)));
+          vec3 lot = mix(vec3(.46, .46, .47), vec3(.58, .56, .53), th(floor(blk) + 7.)) * (.85 + .3 * tn(wp / 40.));
+          vec3 urban = mix(mix(lot, g, park), vec3(.2, .21, .23), street);
+          col = mix(col, urban, city * (1. - m.z));
+        }
+        col *= 1. - uWet * .22;
         float slope = 1. - normalize(vWNorm).y;
         float snow = uSnow * smoothstep(uSnowLine, uSnowLine + 500., vWPos.y + tn(wp / 700.) * 400.) * (1. - smoothstep(mix(.45, .2, uSnowPatch), mix(.7, .42, uSnowPatch), slope));
         // Wind-scoured patches on open snowfields, so the land keeps some shape.
@@ -295,18 +324,21 @@ export function createWorld3D(overlay: HTMLCanvasElement, setup: WorldSetup): Wo
   }
   const NEAR_BACK = [-12, -35, -70, -120, -190, -280, -400, -560, -760, -1000];
   const FG_ROWS = 12;
-  const FAR_ROWS = 44; const FAR_COLS = 150;
+  const FAR_ROWS = 44; const FAR_COLS = 200;
   let nearBand: Band | null = null; const farBand = makeBand(FAR_ROWS, FAR_COLS);
   const farZ: number[] = []; for (let i = 0; i < FAR_ROWS; i++) farZ.push(-1000 * Math.pow(150, i / (FAR_ROWS - 1)));
 
+  /** Rounds a column width to a power of two (in world units), so every rebuild lands on the same grid. */
+  const snapStep = (v: number) => Math.pow(2, Math.ceil(Math.log2(Math.max(1, v))));
   /** Fills a band's vertices for the given rows: each row spans the visible width at its depth, snapped to its own step. */
   function fillBand(b: Band, zs: number[], cx: number, halfW: number, snapFirst: number | null) {
     const { pos, mix, cols } = b;
     for (let r = 0; r < zs.length; r++) {
       const Z = zs[r]; const k = (CAM_D - Z) / CAM_D; const w = halfW * k;
-      const dx = snapFirst !== null && Z <= 0 ? snapFirst * k : (2 * w) / (cols - 1);
-      const x0 = Z <= 0 ? Math.floor((cx - w) / dx) * dx : cx - w;
-      const step = Z <= 0 ? dx : (2 * w) / (cols - 1);
+      // Columns sit on a fixed world grid for each row, so the ground never slides when the band is rebuilt further on.
+      const dx = snapFirst !== null && Z <= 0 ? snapFirst * k : snapStep((2 * w) / (cols - 3));
+      const x0 = Math.floor((cx - w) / dx) * dx;
+      const step = dx;
       for (let c = 0; c < cols; c++) {
         const X = x0 + c * step; const i = r * cols + c;
         const h = heightAt(tc, X, Z);
@@ -339,7 +371,8 @@ export function createWorld3D(overlay: HTMLCanvasElement, setup: WorldSetup): Wo
   let water: THREE.Mesh | null = null; let waveTex: THREE.DataTexture | null = null;
   if (look.relief === 'sea') {
     waveTex = keep(waveNormals());
-    const wm = keep(new THREE.MeshStandardMaterial({ color: '#0d3b4f', roughness: 0.07, metalness: 0, normalMap: waveTex, normalScale: new THREE.Vector2(0.35, 0.35) }));
+    const wm = keep(new THREE.MeshStandardMaterial({ color: '#0d3b4f', roughness: 0.07, metalness: 0, normalMap: waveTex, normalScale: new THREE.Vector2(0.35 + windK * 0.9, 0.35 + windK * 0.9) }));
+    if (windK > 0.6) { wm.color.set('#1f4a55'); wm.roughness = 0.3; }
     water = new THREE.Mesh(keep(new THREE.PlaneGeometry(1, 1, 48, 48)), wm); water.rotation.x = -Math.PI / 2; water.frustumCulled = false; water.receiveShadow = shadows;
     scene.add(water);
   }
@@ -375,14 +408,21 @@ export function createWorld3D(overlay: HTMLCanvasElement, setup: WorldSetup): Wo
   const cardGeo = keep(new THREE.PlaneGeometry(1, 1)); cardGeo.translate(0, 0.5, 0);
   { const n = cardGeo.attributes.normal.array as Float32Array; for (let i = 0; i < n.length; i += 3) { n[i] = 0; n[i + 1] = 0.55; n[i + 2] = 0.83; } }
   const slotAttr = (count: number) => new THREE.InstancedBufferAttribute(new Float32Array(count), 1).setUsage(THREE.DynamicDrawUsage);
+  const swayU = { uTime: { value: 0 }, uWind: { value: windK } };
   const treeMat = keep(new THREE.MeshStandardMaterial({ map: atlas, alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.92, metalness: 0 }));
   treeMat.onBeforeCompile = (sh) => {
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aSlot;')
-      .replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv = vec2((uv.x + aSlot) / 5., uv.y);');
+    sh.uniforms.uTime = swayU.uTime; sh.uniforms.uWind = swayU.uWind;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aSlot; uniform float uTime, uWind;')
+      .replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv = vec2((uv.x + aSlot) / 5., uv.y);')
+      // Wind: the crown sways (and leans downwind in strong wind); the trunk stays put.
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        float ph = instanceMatrix[3].x * .013 + instanceMatrix[3].z * .007;
+        float bend = position.y * position.y * uWind * (sin(uTime * (1.3 + uWind * 1.8) + ph) * .05 + sin(uTime * 3.7 + ph * 2.) * .02 + uWind * .1);
+        transformed.x += bend * sign(instanceMatrix[0].x);`);
     // Cards lit from behind would go black: keep some of their own colour, as light passing through the needles.
     sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `outgoingLight = max(outgoingLight, diffuseColor.rgb * ${look.night ? '0.04' : '0.3'});\n#include <opaque_fragment>`);
   };
-  const MAX_TREES = setup.quality === 'low' ? 1400 : 3200;
+  const MAX_TREES = setup.quality === 'low' ? 2000 : 4600;
   const trees = new THREE.InstancedMesh(cardGeo, treeMat, MAX_TREES); trees.frustumCulled = false; trees.count = 0;
   const treeSlot = slotAttr(MAX_TREES); trees.geometry = cardGeo.clone(); trees.geometry.setAttribute('aSlot', treeSlot); keep(trees.geometry);
   trees.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(MAX_TREES * 3), 3);
@@ -401,18 +441,20 @@ export function createWorld3D(overlay: HTMLCanvasElement, setup: WorldSetup): Wo
   const lampMat = keep(new THREE.MeshBasicMaterial({ color: '#ffcf86', toneMapped: false, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
   const MAX_LAMPS = 1500;
   const lamps = new THREE.InstancedMesh(keep(new THREE.PlaneGeometry(1, 1)), lampMat, MAX_LAMPS); lamps.frustumCulled = false; lamps.count = 0;
-  if (look.night) scene.add(lamps);
+  const lampsOn = look.night || land === 'city';
+  if (lampsOn) scene.add(lamps);
 
   // ------------------------------------------------------------------------------------------------ clouds
   const cloudTex = [0, 1, 2].map((i) => keep(cloudTexture(i + def.seed)));
   const cloudMats = cloudTex.map((t) => keep(new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, fog: true, color: look.night ? '#3a4660' : look.deck ? '#b7bec8' : def.env === 'sunset' ? '#ffc9a6' : def.env === 'golden' ? '#ffe2b8' : '#ffffff' })));
   const MAX_CLOUDS = 70;
-  const clouds = cloudMats.map((m) => { const im = new THREE.InstancedMesh(keep(new THREE.PlaneGeometry(1, 1)), m, MAX_CLOUDS); im.frustumCulled = false; im.count = 0; im.renderOrder = 1; scene.add(im); return im; });
+  const cloudGroup = new THREE.Group(); scene.add(cloudGroup); // moved up and down with the camera; the puffs are placed once per rebuild
+  const clouds = cloudMats.map((m) => { const im = new THREE.InstancedMesh(keep(new THREE.PlaneGeometry(1, 1)), m, MAX_CLOUDS); im.frustumCulled = false; im.count = 0; im.renderOrder = 1; cloudGroup.add(im); return im; });
 
   // ------------------------------------------------------------------------------------------------ runways and airports
   const lowLight = setup.lowLight;
   const RW = 112; // half width of a runway in z
-  const asphaltM = keep(new THREE.MeshStandardMaterial({ map: T.asphalt, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+  const asphaltM = keep(new THREE.MeshStandardMaterial({ map: T.asphalt, roughness: wet ? 0.22 : 0.9, color: wet ? '#9aa0a6' : '#ffffff', envMapIntensity: wet ? 1.6 : 1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
   T.asphalt.repeat.set(1, 1);
   const concreteM = keep(new THREE.MeshStandardMaterial({ map: T.concrete, roughness: 0.92, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
   const paintM = keep(new THREE.MeshStandardMaterial({ color: '#f2f2ee', roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
@@ -424,8 +466,6 @@ export function createWorld3D(overlay: HTMLCanvasElement, setup: WorldSetup): Wo
   const box = (w: number, h: number, d: number, m: THREE.Material, x: number, y: number, z: number) => { const o = new THREE.Mesh(keep(new THREE.BoxGeometry(w, h, d)), m); o.position.set(x, y + h / 2, z); o.castShadow = shadows; o.receiveShadow = shadows; statics.add(o); return o; };
   const lightPts: { x: number; z: number; c: string }[] = [];
   const hangarM = keep(new THREE.MeshStandardMaterial({ map: T.metal, roughness: 0.5, metalness: 0.15, color: '#ffffff' }));
-  // Arched hangar roof: light corrugated sheet metal, catching the sky.
-  const archM = keep(new THREE.MeshStandardMaterial({ map: T.metal, roughness: 0.45, metalness: 0.35, color: '#eef1f4' }));
   const roofM = keep(new THREE.MeshStandardMaterial({ map: T.roof, roughness: 0.7, color: '#e3e7ec' }));
   const wallM = keep(new THREE.MeshStandardMaterial({ map: T.concrete, roughness: 0.85, color: '#e8e6e0' }));
   const glassM = keep(new THREE.MeshPhysicalMaterial({ color: '#203243', roughness: 0.05, metalness: 0.3, emissive: lowLight ? '#ffcc7a' : '#000000', emissiveIntensity: lowLight ? 0.9 : 0 }));
@@ -443,22 +483,13 @@ export function createWorld3D(overlay: HTMLCanvasElement, setup: WorldSetup): Wo
       const ax = end + dir * setup.aim; mark(Math.min(ax, ax + dir * 160), Math.max(ax, ax + dir * 160), 30, 48); mark(Math.min(ax, ax + dir * 160), Math.max(ax, ax + dir * 160), -48, -30);
     }
     mark(a + 10, b - 10, RW - 8, RW - 5); mark(a + 10, b - 10, -RW + 5, -RW + 8);
+    // Touchdown zone on the landing runway: three pairs of bars past the aiming point.
+    if (setup.approach && setup.approach[0] === a) for (let k2 = 1; k2 <= 3; k2++) { const x = a + setup.aim + 160 + k2 * 140; if (x + 70 < b - 300) for (const sg of [1, -1]) { mark(x, x + 70, sg * 20, sg * 26); mark(x, x + 70, sg * 32, sg * 38); } }
     for (let x = a + 8; x <= b - 8; x += 64) { lightPts.push({ x, z: RW + 4, c: '#fff1c9' }, { x, z: -RW - 4, c: '#fff1c9' }); }
     for (let z = -RW; z <= RW; z += 18) { lightPts.push({ x: a - 6, z, c: '#4dff7a' }, { x: b + 6, z, c: '#ff4a3d' }); }
-    // Apron, hangar, terminal, control tower and windsock behind the runway near its start.
+    // Apron, terminal, control tower and windsock behind the runway near its start.
     const ax0 = a + 80; const apron = new THREE.Mesh(flatRect(ax0, ax0 + 900, -560, -RW - 30, 0.35, 300), concreteM); apron.receiveShadow = shadows; statics.add(apron);
     const twy = new THREE.Mesh(flatRect(ax0 + 860, ax0 + 940, -RW - 30, -RW + 4, 0.4, 240), asphaltM); twy.receiveShadow = shadows; statics.add(twy);
-    const hx = ax0 + 150;
-    box(240, 96, 200, wallM, hx, 0, -430);
-    // Arched roof: part of a cylinder lying along z, spanning the hangar's width.
-    const ra = Math.asin(120 / 136);
-    const roof = new THREE.Mesh(keep(new THREE.CylinderGeometry(136, 136, 206, 28, 1, false, Math.PI - ra, 2 * ra)), archM);
-    roof.rotation.x = Math.PI / 2; roof.position.set(hx, 96 - 136 * Math.cos(ra), -430); roof.castShadow = shadows; statics.add(roof);
-    // Gable walls close the arch at both ends.
-    const gShape = new THREE.Shape(); const g0 = Math.acos(120 / 136); gShape.absarc(0, 96 - 136 * Math.cos(ra), 136, g0, Math.PI - g0, false); gShape.closePath();
-    const gGeo = keep(new THREE.ShapeGeometry(gShape, 16));
-    for (const [gz, gr] of [[-329.5, 0], [-530.5, Math.PI]] as const) { const gable = new THREE.Mesh(gGeo, wallM); gable.position.set(hx, 0, gz); gable.rotation.y = gr; gable.castShadow = shadows; statics.add(gable); }
-    box(180, 74, 6, keep(new THREE.MeshStandardMaterial({ color: lowLight ? '#ffd690' : '#5c6976', emissive: lowLight ? '#ffb85a' : '#000000', emissiveIntensity: lowLight ? 0.6 : 0, roughness: 0.6 })), hx, 0, -328);
     const term = box(340, 80, 110, terminalM, ax0 + 520, 0, -470); T.concrete.repeat.set(1, 1);
     windowTex.repeat.set(3, 1); void term;
     box(360, 8, 124, roofM, ax0 + 520, 80, -470);
@@ -578,6 +609,138 @@ export function createWorld3D(overlay: HTMLCanvasElement, setup: WorldSetup): Wo
     return h;
   });
 
+  // ------------------------------------------------------------------------------------------------ landing aids
+  // On the runway the mission lands on: approach lights leading in, touchdown-zone bars, runway numbers and the four
+  // approach-slope lights beside the aiming point, which show white over red when the aircraft is on the glide path.
+  const papiLamps: THREE.MeshBasicMaterial[] = [];
+  let rabbit: THREE.Mesh | null = null; let alsStart = 0;
+  if (setup.approach) {
+    const [a, b] = setup.approach;
+    const lamp = (x: number, z: number, r: number, mat: THREE.Material, y = 4) => { const m = new THREE.Mesh(alsGeo, mat); m.position.set(x, y, z); m.scale.setScalar(r); statics.add(m); return m; };
+    const alsGeo = keep(new THREE.SphereGeometry(1, 10, 8));
+    const white = keep(new THREE.MeshBasicMaterial({ color: lowLight ? '#fff6dc' : '#f4f1e6', toneMapped: !lowLight }));
+    const red = keep(new THREE.MeshBasicMaterial({ color: lowLight ? '#ff4030' : '#c9b3ad', toneMapped: !lowLight }));
+    const poleM = keep(new THREE.MeshStandardMaterial({ color: '#d7d9dc', roughness: 0.6 }));
+    const poleG = keep(new THREE.CylinderGeometry(0.8, 0.8, 1, 6)); poleG.translate(0, 0.5, 0);
+    alsStart = a - 60;
+    for (let x = a - 60, i = 0; x > a - 900; x -= 60, i++) {
+      const gy = Math.max(0, heightAt(tc, x, 0)); const yy = gy + 4 + i * 0.6;
+      const pole = new THREE.Mesh(poleG, poleM); pole.position.set(x, gy, 0); pole.scale.set(1, yy - gy, 1); statics.add(pole);
+      for (let z = -12; z <= 12; z += 6) lamp(x, z, lowLight ? 2.8 : 1.6, white, yy);
+      if (i === 4) for (let z = -66; z <= 66; z += 8) if (Math.abs(z) > 14) lamp(x, z, lowLight ? 2.6 : 1.5, white, yy);
+      if (i < 3) for (const z of [-24, 24]) lamp(x, z, lowLight ? 2.4 : 1.4, red, yy);
+    }
+    // The running "rabbit" flash that races towards the threshold.
+    rabbit = new THREE.Mesh(alsGeo, keep(new THREE.MeshBasicMaterial({ color: '#ffffff', toneMapped: false, transparent: true, opacity: 0.95 }))); rabbit.scale.setScalar(5); statics.add(rabbit);
+    // Runway numbers, read from the approach end and from the far end.
+    const num = (txt: string, x: number, flip: boolean) => {
+      const tx = keep(canvasTex(128, 256, (c) => { c.clearRect(0, 0, 128, 256); c.fillStyle = '#ffffff'; c.font = 'bold 150px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.save(); c.translate(64, 128); c.rotate(Math.PI / 2); c.fillText(txt, 0, 0); c.restore(); }));
+      const m = new THREE.Mesh(keep(new THREE.PlaneGeometry(90, 70)), keep(new THREE.MeshStandardMaterial({ map: tx, transparent: true, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, depthWrite: false })));
+      m.rotation.x = -Math.PI / 2; if (flip) m.rotation.z = Math.PI; m.position.set(x, 1, 0); statics.add(m);
+    };
+    const rwNo = 9 + (def.seed % 9);
+    num(String(rwNo).padStart(2, '0'), a + 170, false);
+    num(String(rwNo + 18).padStart(2, '0'), b - 170, true);
+    // Approach-slope lights: four lamp boxes on the far side of the runway, beside the aiming point.
+    const boxM = keep(new THREE.MeshStandardMaterial({ color: '#2b2f35', roughness: 0.7 }));
+    for (let i = 0; i < 4; i++) {
+      const z = -RW - 40 - i * 18; const x = a + setup.aim - 10;
+      const housing = new THREE.Mesh(keep(new THREE.BoxGeometry(10, 8, 12)), boxM); housing.position.set(x, 5, z); statics.add(housing);
+      const lm = keep(new THREE.MeshBasicMaterial({ color: '#ffffff', toneMapped: false }));
+      const face = new THREE.Mesh(keep(new THREE.CircleGeometry(4.2, 16)), lm); face.rotation.y = -Math.PI / 2; face.position.set(x - 5.2, 5.5, z); statics.add(face);
+      const glow = new THREE.Mesh(keep(new THREE.SphereGeometry(5, 10, 8)), keep(new THREE.MeshBasicMaterial({ color: '#ffffff', toneMapped: false, transparent: true, opacity: 0.35, depthWrite: false }))); glow.position.copy(face.position); statics.add(glow);
+      papiLamps.push(lm, glow.material as THREE.MeshBasicMaterial);
+    }
+  }
+
+  // ------------------------------------------------------------------------------------------------ city
+  // Buildings for the city at dusk: low blocks near the airport, towers downtown, windows lit as the light fades.
+  const cityOn = land === 'city';
+  const bTypes = cityOn ? [
+    { w: [110, 170], h: [40, 110], rx: 3, ry: 2, glass: false },
+    { w: [80, 120], h: [140, 300], rx: 2, ry: 5, glass: false },
+    { w: [70, 100], h: [320, 700], rx: 2, ry: 10, glass: true },
+  ] : [];
+  const MAX_B = 700;
+  const bMeshes = bTypes.map((bt, ti) => {
+    const facade = (lit: boolean) => keep(canvasTex(128, 128, (c) => {
+      c.fillStyle = lit ? '#000000' : bt.glass ? '#5f7891' : ti === 0 ? '#b9aa94' : '#9c9a97'; c.fillRect(0, 0, 128, 128);
+      for (let yy = 0; yy < 8; yy++) for (let xx = 0; xx < 6; xx++) {
+        const on = hash2(xx + ti * 17, yy) > 0.45;
+        c.fillStyle = lit ? (on ? (hash2(xx, yy + 9) > 0.5 ? '#ffd28a' : '#ffe9c4') : '#000000') : bt.glass ? '#2c3e52' : '#3c4652';
+        c.fillRect(6 + xx * 20, 5 + yy * 15.5, bt.glass ? 18 : 12, bt.glass ? 13 : 9);
+      }
+      c.fillStyle = lit ? '#000000' : '#6b6e72'; c.fillRect(0, 0, 4, 4); // roof patch, read by the top faces
+    }));
+    const map = facade(false); const em = facade(true);
+    for (const t2 of [map, em]) { t2.wrapS = t2.wrapT = THREE.RepeatWrapping; t2.repeat.set(bt.rx, bt.ry); t2.anisotropy = aniso; }
+    const g = keep(new THREE.BoxGeometry(1, 1, 1)); g.translate(0, 0.5, 0);
+    // Top and bottom faces sample the plain roof patch instead of windows.
+    const uv = g.attributes.uv as THREE.BufferAttribute;
+    for (let i = 8; i < 16; i++) uv.setXY(i, 0.01 / bt.rx, 0.995 / bt.ry);
+    const m = keep(new THREE.MeshStandardMaterial({ map, emissiveMap: em, emissive: '#ffffff', emissiveIntensity: lowLight ? 0.85 : 0, roughness: bt.glass ? 0.25 : 0.7, metalness: bt.glass ? 0.4 : 0.05 }));
+    const im = new THREE.InstancedMesh(g, m, MAX_B); im.frustumCulled = false; im.count = 0; im.castShadow = shadows; im.receiveShadow = shadows;
+    im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(MAX_B * 3), 3);
+    scene.add(im); return im;
+  });
+  function scatterCity(cx: number, halfW: number) {
+    if (!cityOn) return;
+    const counts = bTypes.map(() => 0);
+    for (let li = 0; li < 14; li++) {
+      const Z = -700 * Math.pow(14, li / 13);
+      const kd = (CAM_D - Z) / CAM_D; const sp = 150 * Math.pow(kd, 0.75); const w = halfW * kd * 1.08;
+      const i0 = Math.floor((cx - w) / sp); const i1 = Math.ceil((cx + w) / sp);
+      for (let i = i0; i <= i1; i++) {
+        const X = (i + hash2(i, li + 500) * 0.5) * sp; const Zj = Z - hash2(li, i + 501) * 260 * Math.sqrt(kd);
+        if (flatDistance(tc, X) < 700 && Zj > -1600) continue;
+        const down = smooth(0.45, 0.75, fbm(X / 7000 + tc.seed, Zj / 5000, 3));
+        if (hash2(i + 502, li) > 0.55 + down * 0.4) continue;
+        const r = hash2(i + 503, li);
+        const ti = r < 0.25 + down * 0.55 ? (down > 0.45 && hash2(i, li + 504) > 0.35 ? 2 : 1) : 0;
+        if (counts[ti] >= MAX_B) continue;
+        const bt = bTypes[ti];
+        const bw = bt.w[0] + hash2(i, li + 505) * (bt.w[1] - bt.w[0]);
+        const nearCut = 0.35 + 0.65 * smooth(800, 3500, -Zj);
+        const bh = (bt.h[0] + hash2(i, li + 506) * (bt.h[1] - bt.h[0])) * (ti === 2 ? 0.6 + down * 0.6 : 1) * nearCut;
+        const gy = heightAt(tc, X, Zj);
+        m4.compose(v3.set(X, gy - 2, Zj), q.identity(), s3.set(bw, bh, bw * (0.8 + hash2(i, li + 507) * 0.5)));
+        const im = bMeshes[ti]; im.setMatrixAt(counts[ti], m4);
+        const tone = 0.82 + hash2(i, li + 508) * 0.3;
+        im.setColorAt(counts[ti]++, col.setRGB(tone, tone * (0.96 + hash2(i, li + 509) * 0.06), tone * (0.94 + hash2(i, li + 510) * 0.1)));
+      }
+    }
+    bMeshes.forEach((im, ti) => { im.count = counts[ti]; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; });
+  }
+
+  // ------------------------------------------------------------------------------------------------ tornado
+  // An arcade funnel beside the route: a spinning, tapering column of cloud with dust churning at its foot.
+  let funnel: THREE.Group | null = null; const funnelTex: THREE.Texture[] = [];
+  if (setup.tornado) {
+    funnel = new THREE.Group();
+    const H = 1700;
+    const prof: THREE.Vector2[] = []; for (let i = 0; i <= 24; i++) { const f2 = i / 24; prof.push(new THREE.Vector2(24 + 330 * Math.pow(f2, 2.4) + 10 * Math.sin(f2 * 9), f2 * H)); }
+    for (let layer = 0; layer < 2; layer++) {
+      const tx = keep(canvasTex(256, 256, (c) => {
+        c.clearRect(0, 0, 256, 256);
+        for (let i = 0; i < 140; i++) {
+          const x = hash2(i, 61 + layer) * 256; const y = hash2(i, 62 + layer) * 256; const wdt = 20 + hash2(i, 63) * 70;
+          c.strokeStyle = `rgba(${layer ? 120 : 90},${layer ? 116 : 92},${layer ? 112 : 98},${0.25 + hash2(i, 64) * 0.4})`; c.lineWidth = 3 + hash2(i, 65) * 9;
+          for (const ox of [-256, 0, 256]) { c.beginPath(); c.moveTo(x + ox, y); c.bezierCurveTo(x + ox + wdt * 0.3, y - 12, x + ox + wdt * 0.7, y + 12, x + ox + wdt, y - 4); c.stroke(); }
+        }
+      }));
+      tx.wrapS = tx.wrapT = THREE.RepeatWrapping; tx.repeat.set(3, 4); funnelTex.push(tx);
+      const fm = new THREE.Mesh(keep(new THREE.LatheGeometry(prof, 40)), keep(new THREE.MeshStandardMaterial({ map: tx, alphaMap: tx, transparent: true, depthWrite: false, side: THREE.DoubleSide, color: layer ? '#8d8a86' : '#5d6066', roughness: 1 })));
+      fm.scale.setScalar(layer ? 1.08 : 1); fm.renderOrder = 2; funnel.add(fm);
+    }
+    const dust = new THREE.Mesh(keep(new THREE.SphereGeometry(1, 20, 10)), keep(new THREE.MeshStandardMaterial({ color: '#7a6a58', transparent: true, opacity: 0.55, depthWrite: false, roughness: 1 })));
+    dust.scale.set(150, 60, 150); funnel.add(dust);
+    const wall = new THREE.Mesh(keep(new THREE.SphereGeometry(1, 24, 10)), keep(new THREE.MeshStandardMaterial({ color: '#3d4148', roughness: 1 })));
+    wall.scale.set(900, 160, 700); wall.position.y = H + 60; funnel.add(wall);
+    const tz = -420 - Math.abs(setup.tornado.lat) * 7;
+    funnel.position.set(setup.tornado.x, heightAt(tc, setup.tornado.x, tz), tz);
+    scene.add(funnel);
+  }
+
   // ------------------------------------------------------------------------------------------------ aircraft
   const craft: Craft = buildCraft(setup.ac, setup.livery);
   const long = setup.ac.kind === 'airliner' ? 1.5 : setup.ac.kind === 'turboprop' ? 1.3 : setup.ac.kind === 'jet' ? 1.15 : 1;
@@ -589,6 +752,14 @@ export function createWorld3D(overlay: HTMLCanvasElement, setup: WorldSetup): Wo
   craft.group.position.y = -14 - box3.min.y;
   plane.add(craft.group);
   craft.group.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.castShadow = shadows; });
+  // Landing light: a beam ahead and down from the nose when the gear is down in poor light, and a glow at the lamp.
+  const landSpot = new THREE.SpotLight('#fff4dc', 0, 1600, 0.32, 0.5, 1.2);
+  const landGlow = new THREE.Mesh(keep(new THREE.SphereGeometry(4, 10, 8)), keep(new THREE.MeshBasicMaterial({ color: '#fff6e0', toneMapped: false, transparent: true, opacity: 0.9, depthWrite: false })));
+  if (lowLight) {
+    landSpot.position.set(30 * setup.ac.size, -4, 0); landSpot.target.position.set(600, -260, 0);
+    plane.add(landSpot); plane.add(landSpot.target);
+    landGlow.position.set(32 * setup.ac.size, -5, 8); plane.add(landGlow);
+  }
 
   // ------------------------------------------------------------------------------------------------ environment light
   let envRT: THREE.WebGLRenderTarget | null = null;
@@ -641,7 +812,7 @@ export function createWorld3D(overlay: HTMLCanvasElement, setup: WorldSetup): Wo
   function scatterTrees(cx: number, halfW: number, lite: boolean) {
     let n = 0; let g = 0; let l = 0;
     const layers = lite ? 18 : 30;
-    if (look.trees > 0 || look.night) for (let li = 0; li < layers; li++) {
+    if (look.trees > 0 || lampsOn) for (let li = 0; li < layers; li++) {
       const f = li / (layers - 1); const Z = -420 * Math.pow(18, f) - (li % 2) * 40;
       const kd = (CAM_D - Z) / CAM_D; const sp = (lite ? 70 : 50) * kd; const w = halfW * kd * 1.08;
       const i0 = Math.floor((cx - w) / sp); const i1 = Math.ceil((cx + w) / sp);
@@ -649,8 +820,8 @@ export function createWorld3D(overlay: HTMLCanvasElement, setup: WorldSetup): Wo
         const hsh = hash2(i, li * 131 + 7);
         const X = (i + hsh) * sp; const Zj = Z - hash2(li, i) * 160 * kd;
         const h = heightAt(tc, X, Zj);
-        if (look.night && n < MAX_TREES && l < MAX_LAMPS) {
-          const town = fbm(X / 3000 + 9, Zj / 2500, 2);
+        if (lampsOn && n < MAX_TREES && l < MAX_LAMPS) {
+          const town = land === 'city' ? (Zj < -900 ? 0.75 + 0.2 * fbm(X / 900, Zj / 700, 2) : 0) : fbm(X / 3000 + 9, Zj / 2500, 2);
           if (town > 0.6 && hash2(i * 3, li) < (town - 0.6) * 4 && Zj < -400 && (look.relief !== 'sea' || Zj > shoreZ(tc, X))) {
             const s = 4.2 * kd; m4.compose(v3.set(X, h + 2 * kd, Zj), q.identity(), s3.set(s, s, 1)); lamps.setMatrixAt(l++, m4);
           }
@@ -659,7 +830,7 @@ export function createWorld3D(overlay: HTMLCanvasElement, setup: WorldSetup): Wo
         const d = treeDensity(tc, X, Zj, h);
         if (d <= 0 || hash2(i + 91, li) > d) continue;
         const kind = hash2(i, li + 3);
-        const shrub = land === 'dunes' || land === 'beach' || kind > 0.82;
+        const shrub = land === 'dunes' || land === 'beach' || land === 'canyon' || kind > 0.82;
         const slot = shrub ? 3 + (kind > 0.91 ? 1 : 0) : Math.floor(kind * 3.6) % 3;
         const height = shrub ? 22 + hash2(i, li + 5) * 16 : 80 + hash2(i, li + 9) * 60;
         const width = shrub ? height : height * 0.5;
@@ -692,7 +863,7 @@ export function createWorld3D(overlay: HTMLCanvasElement, setup: WorldSetup): Wo
     }
   }
 
-  function scatterClouds(cx: number, halfW: number, cy: number) {
+  function scatterClouds(cx: number, halfW: number) {
     const counts = [0, 0, 0];
     const cover = look.clouds;
     if (cover > 0) for (let li = 0; li < 9; li++) {
@@ -701,7 +872,7 @@ export function createWorld3D(overlay: HTMLCanvasElement, setup: WorldSetup): Wo
       for (let i = i0; i <= i1; i++) {
         if (hash2(i, li + 300) > cover * 0.55) continue;
         const v = Math.floor(hash2(i, li + 301) * 3); if (counts[v] >= MAX_CLOUDS) continue;
-        const X = (i + hash2(i, li + 302)) * sp; const Y = cy + (500 + hash2(i, li + 303) * 1900) * kd * 0.55 + (def.env === 'sky' ? 0 : 300 * kd);
+        const X = (i + hash2(i, li + 302)) * sp; const Y = (500 + hash2(i, li + 303) * 1900) * kd * 0.55 + (def.env === 'sky' ? 0 : 300 * kd);
         const sz = (700 + hash2(i, li + 304) * 900) * kd * 0.9;
         m4.compose(v3.set(X, Y, Z), q.identity(), s3.set(sz * 1.6, sz, 1)); clouds[v].setMatrixAt(counts[v]++, m4);
       }
@@ -709,7 +880,7 @@ export function createWorld3D(overlay: HTMLCanvasElement, setup: WorldSetup): Wo
     clouds.forEach((c, i) => { c.count = counts[i]; c.instanceMatrix.needsUpdate = true; });
   }
 
-  let lastFrameT = 0;
+  let lastZfg = NaN; let pending = 0; let pendCx = 0;
   function render(f: WorldFrame) {
     if (!isReady || isFailed || disposed) return;
     const { VW, VH, oy, cam } = f;
@@ -725,27 +896,37 @@ export function createWorld3D(overlay: HTMLCanvasElement, setup: WorldSetup): Wo
     flashLight.intensity = f.flash * 2.2;
     fog.density = look.fog + f.fog * 2.2e-4;
 
-    // Terrain: rebuilt from the camera position (cheap: a few thousand vertices).
+    // Terrain, trees and clouds are built for a stretch wider than the view and rebuilt only when the camera nears its
+    // edge, one part per frame, so no frame does all the work. Columns are on a fixed world grid, so nothing jumps.
     const halfW = VW * 0.65;
+    const halfB = halfW * 1.4;
     const ybot = ground - VH + oy;
     const kBot = (smCy - ybot) / Math.max(20, smCy);
-    const zFg = Math.min(CAM_D - 60, CAM_D * (1 - 1 / Math.max(1.01, kBot)) + 80);
+    // How close to the camera the ground must reach to fill the bottom of the view, in steps so it changes rarely.
+    const zFg = Math.min(CAM_D - 60, Math.ceil((CAM_D * (1 - 1 / Math.max(1.01, kBot)) + 80) / 60) * 60 + 60);
     const fg: number[] = [];
     for (let i = 0; i < FG_ROWS; i++) { const w = 1 / CAM_D + (1 / (CAM_D - zFg) - 1 / CAM_D) * (1 - i / (FG_ROWS - 1)); fg.push(CAM_D - 1 / w); }
     fg[FG_ROWS - 1] = 0;
     const nearZ = [...fg, ...NEAR_BACK];
-    const cols = Math.ceil((2 * halfW * ((CAM_D - NEAR_BACK[NEAR_BACK.length - 1]) / CAM_D)) / (10 * ((CAM_D - NEAR_BACK[NEAR_BACK.length - 1]) / CAM_D))) + 3;
+    const cols = Math.ceil((2 * halfB) / 10) + 3;
     if (!nearBand || nearBand.cols !== cols) { if (nearBand) { scene.remove(nearBand.mesh); nearBand.geo.dispose(); } nearBand = makeBand(nearZ.length, cols); nearBand.mesh.visible = !cloudSea; }
     farBand.mesh.visible = !cloudSea;
     const cx = cam + VW / 2;
-    if (cx !== lastCx || halfW !== lastHalf || f.t - lastFrameT > 0.5) {
-      fillBand(nearBand, nearZ, cx, halfW, 10);
-      fillBand(farBand, farZ, cx, halfW, null);
-      scatterTrees(cx, halfW, f.lite);
-      scatterClouds(cx, halfW, smCy);
-      lastCx = cx; lastHalf = halfW; lastFrameT = f.t;
-    }
-    if (water) { water.position.set(cx, -8, -40000 - 150); water.scale.set(halfW * 260, 80000, 1); const wt = water.material as THREE.MeshStandardMaterial; if (wt.normalMap && !f.still) { wt.normalMap.offset.set(f.t * 0.004, f.t * 0.006); wt.normalMap.repeat.set(220, 70); } }
+    if (Number.isNaN(lastCx) || halfW !== lastHalf) {
+      // First frame or a resize: everything at once.
+      fillBand(nearBand, nearZ, cx, halfB, 10); fillBand(farBand, farZ, cx, halfB, null);
+      scatterTrees(cx, halfB, f.lite); scatterCity(cx, halfB); scatterClouds(cx - cloudGroup.position.x, halfB);
+      lastCx = cx; lastHalf = halfW; lastZfg = zFg; pending = 0;
+    } else if (pending > 0) {
+      const part = pending--;
+      if (part === 4) fillBand(nearBand, nearZ, pendCx, halfB, 10);
+      else if (part === 3) fillBand(farBand, farZ, pendCx, halfB, null);
+      else if (part === 2) { scatterTrees(pendCx, halfB, f.lite); scatterCity(pendCx, halfB); }
+      else { scatterClouds(pendCx - cloudGroup.position.x, halfB); lastCx = pendCx; }
+    } else if (Math.abs(cx - lastCx) > halfW * 0.25) { pendCx = cx; pending = 4; }
+    else if (zFg !== lastZfg) { fillBand(nearBand, nearZ, lastCx, halfB, 10); lastZfg = zFg; }
+    cloudGroup.position.y = smCy;
+    if (water) { water.position.set(cx, -8, -40000 - 150); water.scale.set(halfW * 260, 80000, 1); const wt = water.material as THREE.MeshStandardMaterial; if (wt.normalMap && !f.still) { wt.normalMap.offset.set(f.t * 0.004 * (1 + windK * 4), f.t * 0.006 * (1 + windK * 3)); wt.normalMap.repeat.set(220, 70); } }
     if (cloudSeaMesh) { cloudSeaMesh.position.set(cx, -30, -39000); cloudSeaMesh.scale.set(halfW * 260, 80000, 1); }
 
     // Sun and its shadow box follow the aircraft.
@@ -759,12 +940,35 @@ export function createWorld3D(overlay: HTMLCanvasElement, setup: WorldSetup): Wo
     plane.visible = !f.plane.hidden;
     for (const gObj of craft.gear) gObj.visible = f.plane.gear;
     const spin = f.still ? 0 : (12 + 50 * f.plane.thrust) * f.dt;
-    for (const p of craft.props) { p.blades.rotation.x += spin; p.disc.visible = !f.still && f.plane.flying; }
+    // A spinning propeller reads as a translucent disc; the blades show when it turns slowly.
+    const blur = !f.still && (f.plane.flying || f.plane.thrust > 0.25);
+    for (const p of craft.props) { p.blades.rotation.x += spin; p.disc.visible = blur; p.blades.visible = !blur; if (blur) p.disc.rotation.x += spin * 0.07; }
     for (const L of craft.lights) {
       const nav = L.kind === 'red' || L.kind === 'green' || L.kind === 'white';
       const on = L.kind === 'strobe' ? (f.t * 1.1) % 1 < 0.06 : L.kind === 'beacon' ? (f.t * 1.4) % 1 < 0.15 : true;
       L.mesh.visible = on && (lowLight || !nav) && !f.still;
       if (f.still && (lowLight && nav)) L.mesh.visible = true;
+    }
+
+    // Landing light, flaps and control surfaces.
+    const ll = lowLight && !!f.plane.landingLight && !f.plane.hidden;
+    landSpot.intensity = ll ? 9e4 : 0; landGlow.visible = ll;
+    craft.pose?.(f.plane.flaps ?? 0, f.plane.elev ?? 0, f.still ? 0 : f.t);
+
+    // Wind in the scenery, and the landing aids.
+    swayU.uTime.value = f.still ? 0 : f.t;
+    if (!f.still) cloudGroup.position.x = f.t * 18 * windK;
+    if (papiLamps.length) {
+      const n = f.papi ?? -1;
+      for (let i = 0; i < 4; i++) {
+        const c = n < 0 ? (lowLight ? '#ffe9c0' : '#d8d2c4') : i < n ? '#ffffff' : '#ff2a1a';
+        papiLamps[i * 2].color.set(c); papiLamps[i * 2 + 1].color.set(c); papiLamps[i * 2 + 1].opacity = n < 0 ? 0.15 : 0.4;
+      }
+    }
+    if (rabbit) { const ph = f.still ? 0.5 : (f.t * 2) % 1; rabbit.position.set(alsStart - 840 * (1 - ph), 8, 0); rabbit.visible = lowLight || !f.still; }
+    if (funnel) {
+      if (!f.still) { funnel.children[0].rotation.y = f.t * 2.2; funnel.children[1].rotation.y = -f.t * 1.4; funnelTex.forEach((tx, i) => { tx.offset.set(f.t * (0.3 + i * 0.2), -f.t * 0.25); }); }
+      funnel.position.x = (setup.tornado?.x ?? 0) + (f.still ? 0 : Math.sin(f.t * 0.35) * 40);
     }
 
     // Rings.
@@ -793,7 +997,7 @@ export function createWorld3D(overlay: HTMLCanvasElement, setup: WorldSetup): Wo
     });
     if (setup.landing) truck.visible = f.occupied;
     truck.traverse((o) => { if (o.userData.flash) o.visible = f.still || Math.floor(f.t * 4) % 2 === 0; });
-    statics.children.forEach((o) => { if (o.userData.sock && !f.still) o.rotation.x = Math.sin(f.t * 5) * 0.08; });
+    statics.children.forEach((o) => { if (o.userData.sock && !f.still) o.rotation.x = Math.sin(f.t * (5 + windK * 10)) * (0.08 + windK * 0.1); });
 
     renderer.render(scene, camera);
   }

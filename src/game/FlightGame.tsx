@@ -192,7 +192,7 @@ export function FlightGame({ def, exitHref, nextHref, nextLabel }: { def: Missio
     const line = `${parts.length ? parts.join(' · ') : WEATHER_NAME[m.env] ?? 'Clear'}${m.wind ? ' · gusts' : ''}${m.lateral ? ' · crosswind' : ''}`;
     return line.charAt(0).toUpperCase() + line.slice(1);
   };
-  const wxNote = def.weather?.tornado ? WEATHER_NOTES.tornado : def.weather?.storm || def.weather?.lightning ? WEATHER_NOTES.storm : def.weather?.fog && def.weather.fog >= 0.5 ? WEATHER_NOTES.fog : def.weather?.snow ? WEATHER_NOTES.snow : def.weather?.turbulence ? WEATHER_NOTES.turbulence : def.weather?.rain === 'heavy' ? WEATHER_NOTES.rain : null;
+  const wxNote = def.weather?.hurricane ? WEATHER_NOTES.hurricane : def.weather?.tornado ? WEATHER_NOTES.tornado : def.weather?.storm || def.weather?.lightning ? WEATHER_NOTES.storm : def.weather?.fog && def.weather.fog >= 0.5 ? WEATHER_NOTES.fog : def.weather?.snow ? WEATHER_NOTES.snow : def.weather?.turbulence ? WEATHER_NOTES.turbulence : def.weather?.rain === 'heavy' ? WEATHER_NOTES.rain : null;
   const wxFx = weatherEffects(def.weather);
 
   const content = (

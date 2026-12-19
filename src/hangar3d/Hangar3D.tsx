@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import type { GameAircraft } from '../types';
 import { buildAircraft, disposeAircraft, type BuiltAircraft } from './build';
 import { partsFor, type PartId } from './parts';
@@ -40,6 +41,9 @@ export default function Hangar3D({ aircraft, color, reducedMotion, unlockXp, onC
     try { renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true, alpha: true, powerPreference: 'low-power' }); } catch { cv.remove(); setFailed(true); return; }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     const scene = new THREE.Scene();
+    // Soft studio reflections for the paint, glass and metal.
+    renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.outputColorSpace = THREE.SRGBColorSpace;
+    const pmrem = new THREE.PMREMGenerator(renderer); const envRT = pmrem.fromScene(new RoomEnvironment(), 0.04); scene.environment = envRT.texture; scene.environmentIntensity = 0.6;
     const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 500);
     let built: BuiltAircraft = buildAircraft(aircraft, color);
     scene.add(built.group);
@@ -156,6 +160,7 @@ export default function Hangar3D({ aircraft, color, reducedMotion, unlockXp, onC
       cv.removeEventListener('pointerdown', onDown); cv.removeEventListener('pointermove', onMove); cv.removeEventListener('pointerup', onUp); cv.removeEventListener('pointercancel', onUp);
       cv.removeEventListener('wheel', onWheel); cv.removeEventListener('keydown', onKey);
       disposeAircraft(built); shadow.geometry.dispose(); (shadow.material as THREE.Material).dispose();
+      envRT.dispose(); pmrem.dispose();
       renderer.dispose(); renderer.forceContextLoss(); cv.remove();
       ctl.current = null;
       built = null as unknown as BuiltAircraft;

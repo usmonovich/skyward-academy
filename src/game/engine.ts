@@ -249,6 +249,8 @@ const PALETTE: Record<EnvId, { top: string; bottom: string; far: string; mid: st
   night: { top: '#050b1f', bottom: '#233a6b', far: '#1b2a4a', mid: '#16233d', ground: '#0f1a2e', sun: '#e9eefc' },
   golden: { top: '#e08a3c', bottom: '#ffe0a0', far: '#c98a5a', mid: '#8f8a52', ground: '#6f8a43', sun: '#fff0b8' },
   arctic: { top: '#6fa8d8', bottom: '#eaf4fb', far: '#cddbe8', mid: '#e1ecf5', ground: '#f3f8fc', sun: '#ffffff' },
+  city: { top: '#2c3a6e', bottom: '#f0a878', far: '#59607e', mid: '#454c68', ground: '#4d5a52', sun: '#ffcf8a' },
+  canyon: { top: '#3a8ad6', bottom: '#f2dcc0', far: '#c9825a', mid: '#b0603c', ground: '#c98a5a', sun: '#fff6dc' },
 };
 
 /**
@@ -355,7 +357,7 @@ export function createGame(canvas: HTMLCanvasElement, def: MissionDef, ac: GameA
   let collected = 0; let xpTokens = 0; let absorbed = 0; let emitAcc = 0;
   const ringTally: Partial<Record<RingKind, { hit: number; total: number }>> = {};
   const bursts: { gi: number; x: number; y: number; t0: number; kind: RingKind; text: string }[] = [];
-  const trail: { x: number; y: number; age: number }[] = []; let trailT = -1; let visPitch = 0;
+  const trail: { x: number; y: number; age: number }[] = []; let trailT = -1; let visPitch = 0; let rollT = 0; let stoppedT = 0; let visFlaps = 0; let lastInY = 0;
   for (const g of level.gates) { const k = (ringTally[g.kind] ??= { hit: 0, total: 0 }); k.total++; }
   const keys = new Set<string>();
   const input = { x: 0, y: 0, h: 0 };
@@ -391,11 +393,18 @@ export function createGame(canvas: HTMLCanvasElement, def: MissionDef, ac: GameA
         profile: (x) => terrainHeight(def, x), gates: level.gates, obstacles: level.obstacles,
         runways: [...(def.takeoff ? [[60, TAKEOFF_RUNWAY] as [number, number]] : []), ...(def.landing ? [[level.runwayStart, level.runwayEnd] as [number, number]] : [])],
         landing: def.landing && def.goAround ? [level.runwayStart, level.runwayEnd] : null,
+        approach: def.landing && !def.goAround ? [level.runwayStart, level.runwayEnd] : null,
+        tornado: TOR ? { x: TOR.x, lat: TOR.lat, radius: TOR.radius } : null,
         finishX: def.landing ? null : def.length,
         ringStyle: (k) => RING_STYLE[k as RingKind], lowLight: isLowLight(def.env), aim: AIM,
       });
       if (w3d.failed()) drop3d(); else place3d();
     }).catch(() => { /* stays 2D */ });
+  }
+  // PREVIEW ONLY (never on main): start near the approach so screenshots can show the landing.
+  if (typeof localStorage !== 'undefined' && localStorage.getItem('pvSkip') && def.landing) {
+    worldX = level.runwayStart - 1500 - PLANE_X; onGround = false; airborneAt = 0; y = GROUND - 14 - 150;
+    kt = ac.minKt + range * 0.35;
   }
   const phaseNow = (): PhaseId => phaseAt(def, { wx: worldX + PLANE_X, onGround, airborneAt, rollout: state === 'rollout', ended: state === 'ended', approachFrom: apStart });
   function trackPhase() {
@@ -551,15 +560,24 @@ export function createGame(canvas: HTMLCanvasElement, def: MissionDef, ac: GameA
       if (next) inY += clamp((next.y - y) / 200, -0.3, 0.3);
     }
     inY = clamp(inY, -1, 1);
+    lastInY = inY;
     const wx = worldX + PLANE_X;
 
     while (nextMessage < messages.length && messages[nextMessage].at * def.length <= worldX) say(messages[nextMessage++].text);
 
     if (state === 'rollout') {
-      kt = Math.max(0, kt - 45 * dt);
+      // Landing roll: the nose wheel comes down first, then the brakes slow the aircraft to a stop before the runway
+      // end. Braking is firmer only when the runway left would otherwise not be enough.
+      rollT += dt;
+      const left = Math.max(1, level.runwayEnd - 70 - wx);
+      let dec = rollT < 0.8 ? 7 : 16;
+      const toStop = (pxSpeed() * (kt / dec)) / 2;
+      if (toStop > left) dec = (kt * pxSpeed()) / (2 * left);
+      kt = Math.max(0, kt - dec * dt);
       worldX += pxSpeed() * dt;
       y = groundY(wx) - 14;
-      if (kt <= 8) end(true);
+      audio.engineSet(Math.max(0, thr * 0.2));
+      if (kt <= 2) { stoppedT += dt; if (stoppedT > 0.7) end(true); }
       return;
     }
 
@@ -963,14 +981,18 @@ export function createGame(canvas: HTMLCanvasElement, def: MissionDef, ac: GameA
     const gear = !flying || phase === 'takeoff' || phase === 'approach' || phase === 'landing' || (phase === 'climb' && airborneAt !== null && worldX + PLANE_X < airborneAt + 500);
     const wantPitch = onGround || state === 'rollout' ? 0 : clamp(vy / 520, -0.45, 0.45);
     // The visible pitch eases towards the target, so the nose follows the climb smoothly (drawing only; the simulation never reads it).
-    visPitch = opts.reducedMotion ? wantPitch : visPitch + (wantPitch - visPitch) * 0.2;
+    visPitch = opts.reducedMotion ? wantPitch : visPitch + (wantPitch - visPitch) * (1 - Math.exp(-renderDt * (state === 'rollout' ? 3.5 : 11)));
     const bobY = y + (opts.reducedMotion || !flying ? 0 : Math.sin(t * 1.7) * 1.2);
+    // Flaps: down for the approach and landing, partly for take-off; they move at a steady rate (drawing only).
+    const wantFlaps = phase === 'approach' || phase === 'landing' || state === 'rollout' ? 1 : phase === 'takeoff' ? 0.45 : 0;
+    visFlaps += clamp(wantFlaps - visFlaps, -renderDt * 0.6, renderDt * 0.6);
     const r3 = !!w3d && w3d.ready();
     if (r3 && w3d) {
       const flashSky = WX?.lightning && !opts.reducedMotion ? lightningAt(t, def.seed).flash * (opts.reduceFlashing ? 0.25 : 1) : 0;
       const fr: WorldFrame = {
         VW, VH, oy, cam, t, dt: renderDt,
-        plane: { x: worldX + PLANE_X, y: bobY, pitch: visPitch, gear, flying, hidden: invuln > 0 && Math.floor(t * 12) % 2 === 0, thrust: thr },
+        plane: { x: worldX + PLANE_X, y: bobY, pitch: visPitch, gear, flying, hidden: invuln > 0 && Math.floor(t * 12) % 2 === 0, thrust: thr, flaps: visFlaps, elev: lastInY, landingLight: gear },
+        papi: (phase === 'approach' || phase === 'landing') && !onGround && state === 'run' && def.landing && !def.goAround ? slopeLights(glideY(def, worldX + PLANE_X, GROUND - 14) - y) : -1,
         gateFx: level.gates.map((g, gi) => {
           let scale = 1; let alpha = 1;
           if (g.state === 'hit') { const b = bursts.find((q) => q.gi === gi); const age = b ? t - b.t0 : 9; scale = 1 + Math.min(age, 0.5) * 0.8; alpha = age > 0.5 ? 0 : 1 - age / 0.5; }
@@ -1053,7 +1075,7 @@ export function createGame(canvas: HTMLCanvasElement, def: MissionDef, ac: GameA
         }
         // Approach-slope lights beside the threshold (a simplified version of the real lights): white over red is on the path.
         const lx = level.runwayStart - 46 - cam;
-        if (lx > -60 && lx < VW + 20) {
+        if (!r3 && lx > -60 && lx < VW + 20) {
           const n = guiding ? slopeLights(glideY(def, worldX + PLANE_X, GROUND - 14) - y) : -1;
           ctx.fillStyle = '#1f2937'; ctx.fillRect(lx - 4, GROUND - 16, 46, 12);
           for (let i = 0; i < 4; i++) { ctx.fillStyle = n < 0 ? '#6b7280' : i < n ? '#ffffff' : '#ef4444'; ctx.beginPath(); ctx.arc(lx + 4 + i * 11, GROUND - 10, 4, 0, 6.3); ctx.fill(); }

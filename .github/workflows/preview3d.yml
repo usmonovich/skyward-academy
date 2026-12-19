@@ -1,0 +1,28 @@
+# Temporary preview of the 3D flight view (screenshots in software WebGL). Runs only on the preview branch.
+name: Preview 3D flight
+on:
+  push:
+    branches: [preview-3d]
+permissions:
+  contents: write
+jobs:
+  shots:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx vite build
+      - run: npm install --no-save playwright-core@1.49.1
+      - run: npx vite-node .preview/seed.ts > .preview/seed.json
+      - run: (npx vite preview --port 4173 --strictPort &) && sleep 4
+      - run: node .preview/shots.mjs m-phys-lift w-snow-landing w-storm-landing w-hurricane-diversion w-city-dusk-approach w-canyon-airstrip w-tornado-warning m-math-halving land:w-city-dusk-approach land:w-snow-landing land:w-hurricane-diversion
+      - name: Save the screenshots on a throwaway branch
+        if: always()
+        run: |
+          cd shots && git init -q -b preview-3d-shots && git add -A
+          git -c user.name=preview -c user.email=preview@users.noreply.github.com commit -qm "Preview screenshots"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" preview-3d-shots
