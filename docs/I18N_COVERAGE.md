@@ -30,7 +30,7 @@ Issue types: none.
 
 ## Interface strings
 
-1761 UI strings (plural groups count once); 1761 pass (100.0%). Issue types: none.
+1765 UI strings (plural groups count once); 1765 pass (100.0%). Issue types: none.
 
 ## Hard-coded English in components
 
