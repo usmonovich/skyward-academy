@@ -778,9 +778,6 @@ export function createWorld3D(overlay: HTMLCanvasElement, setup: WorldSetup): Wo
     wall.scale.set(900, 160, 700); wall.position.y = H + 60; funnel.add(wall);
     const tz = -380 - Math.abs(setup.tornado.lat) * 4;
     funnel.position.set(setup.tornado.x, heightAt(tc, setup.tornado.x, tz), tz);
-    // PREVIEW ONLY: a plain red test column next to the funnel.
-    const test = new THREE.Mesh(new THREE.CylinderGeometry(60, 60, 1500, 16), new THREE.MeshBasicMaterial({ color: '#ff0000' })); test.position.set(setup.tornado.x + 300, 750, -300); scene.add(test);
-    const test2 = new THREE.Mesh(new THREE.LatheGeometry(funnel.children[0] instanceof THREE.Mesh ? [new THREE.Vector2(50, 0), new THREE.Vector2(300, 1500)] : [], 24), new THREE.MeshBasicMaterial({ color: '#00ff00', side: THREE.DoubleSide })); test2.position.set(setup.tornado.x - 400, 0, -560); scene.add(test2);
     scene.add(funnel);
     console.warn('PREVIEW tornado at', setup.tornado.x, tz, funnel.position.y, 'len', def.length); // PREVIEW ONLY
   }

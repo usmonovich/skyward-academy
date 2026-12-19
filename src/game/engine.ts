@@ -407,7 +407,7 @@ export function createGame(canvas: HTMLCanvasElement, def: MissionDef, ac: GameA
     worldX = level.runwayStart - 420 - PLANE_X; onGround = false; airborneAt = 0; y = GROUND - 14 - 40;
     kt = ac.minKt + range * 0.25;
   }
-  if (PVSKIP === 'tor' && def.weather?.tornado) { worldX = def.weather.tornado.at * def.length - 900; }
+  if (PVSKIP === 'tor' && def.weather?.tornado) { worldX = def.weather.tornado.at * def.length - 1100; }
   const phaseNow = (): PhaseId => phaseAt(def, { wx: worldX + PLANE_X, onGround, airborneAt, rollout: state === 'rollout', ended: state === 'ended', approachFrom: apStart });
   function trackPhase() {
     const p = phaseNow();
@@ -1225,7 +1225,7 @@ export function createGame(canvas: HTMLCanvasElement, def: MissionDef, ac: GameA
 
   function frame(now: number) {
     raf = requestAnimationFrame(frame);
-    const dt = PVSKIP ? 0.3 : Math.min(0.05, (now - last) / 1000 || 0); // PREVIEW ONLY: fast-forward for screenshots
+    const dt = PVSKIP === 'land' ? 0.3 : Math.min(0.05, (now - last) / 1000 || 0); // PREVIEW ONLY: fast-forward for screenshots
     last = now; renderDt = dt;
     if (state === 'run' || state === 'rollout') update(dt);
     render();
