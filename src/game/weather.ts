@@ -190,8 +190,14 @@ export function drawLightning(ctx: CanvasRenderingContext2D, flash: number, bolt
  * `near` (0..1) is how close it is beside the track: farther away it is smaller and hazier. A clearly marked danger area
  * surrounds the base. This is a game approximation of a hazard to stay away from, not a model of a real tornado.
  */
-export function drawTornado(ctx: CanvasRenderingContext2D, sx: number, groundY: number, top: number, t: number, near: number, still: boolean): void {
+export function drawTornado(ctx: CanvasRenderingContext2D, sx: number, groundY: number, top: number, t: number, near: number, still: boolean, markerOnly = false): void {
   const s = 0.55 + near * 0.6; const alpha = 0.55 + near * 0.4; const spin = still ? 0 : t;
+  if (markerOnly) {
+    // The 3D view draws the funnel itself; only the danger area is marked here.
+    ctx.save(); ctx.setLineDash([8, 8]); ctx.strokeStyle = 'rgba(239,68,68,0.95)'; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.ellipse(sx, groundY - 6, 125 * s, 17 * s, 0, 0, 6.3); ctx.stroke(); ctx.restore();
+    return;
+  }
   const top0 = top + 26; const N = 24;
   const edge = (f: number) => ({ y: top0 + f * (groundY - top0), half: (80 - 68 * Math.pow(f, 0.6)) * s, sway: Math.sin(f * 3 + spin * 0.8) * 18 * s * f });
   ctx.save();

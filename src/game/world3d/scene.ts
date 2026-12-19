@@ -755,8 +755,9 @@ export function createWorld3D(overlay: HTMLCanvasElement, setup: WorldSetup): Wo
   let funnel: THREE.Group | null = null; const funnelTex: THREE.Texture[] = [];
   if (setup.tornado) {
     funnel = new THREE.Group();
-    const H = 1700;
-    const prof: THREE.Vector2[] = []; for (let i = 0; i <= 24; i++) { const f2 = i / 24; prof.push(new THREE.Vector2(24 + 330 * Math.pow(f2, 2.4) + 10 * Math.sin(f2 * 9), f2 * H)); }
+    const H = 1250;
+    // A narrow rope at the ground widening into the cloud base, with a slight kink.
+    const prof: THREE.Vector2[] = []; for (let i = 0; i <= 28; i++) { const f2 = i / 28; prof.push(new THREE.Vector2(14 + 120 * Math.pow(f2, 1.7) + 300 * Math.pow(f2, 5) + 6 * Math.sin(f2 * 11), f2 * H)); }
     for (let layer = 0; layer < 2; layer++) {
       const tx = keep(canvasTex(256, 256, (c) => {
         // A dark, dense column (darker than the storm sky behind it) with lighter and darker swirling bands.
@@ -775,8 +776,9 @@ export function createWorld3D(overlay: HTMLCanvasElement, setup: WorldSetup): Wo
     const dust = new THREE.Mesh(keep(new THREE.SphereGeometry(1, 20, 10)), keep(new THREE.MeshStandardMaterial({ color: '#7a6a58', transparent: true, opacity: 0.55, depthWrite: false, roughness: 1 })));
     dust.scale.set(150, 60, 150); funnel.add(dust);
     const wall = new THREE.Mesh(keep(new THREE.SphereGeometry(1, 24, 10)), keep(new THREE.MeshStandardMaterial({ color: '#3d4148', roughness: 1 })));
-    wall.scale.set(900, 160, 700); wall.position.y = H + 60; funnel.add(wall);
-    const tz = -380 - Math.abs(setup.tornado.lat) * 4;
+    wall.scale.set(700, 130, 500); wall.position.y = H + 40; funnel.add(wall);
+    // Just behind the flight line, so it stands where the game marks the danger area.
+    const tz = -140;
     funnel.position.set(setup.tornado.x, heightAt(tc, setup.tornado.x, tz), tz);
     scene.add(funnel);
     console.warn('PREVIEW tornado at', setup.tornado.x, tz, funnel.position.y, 'len', def.length); // PREVIEW ONLY

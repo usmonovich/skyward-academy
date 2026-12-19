@@ -1033,7 +1033,7 @@ export function createGame(canvas: HTMLCanvasElement, def: MissionDef, ac: GameA
       const sx = TOR.x - cam;
       if (sx > -320 && sx < VW + 320) {
         const near = clamp(1 - Math.abs(lat - TOR.lat) / 140, 0, 1);
-        drawTornado(ctx, sx, GROUND, CEIL - 10, t, near, opts.reducedMotion);
+        drawTornado(ctx, sx, GROUND, CEIL - 10, t, near, opts.reducedMotion, r3);
         panel(sx - 74, GROUND - 58, 148, 22); label('TORNADO · STAY CLEAR', sx, GROUND - 42, 11, '#ffb4ad', 'center', 800);
       }
     }
