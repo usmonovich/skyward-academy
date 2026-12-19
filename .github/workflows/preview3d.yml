@@ -19,7 +19,7 @@ jobs:
       - run: npm install --no-save playwright-core@1.49.1
       - run: npx vite-node .preview/seed.ts > .preview/seed.json
       - run: (npx vite preview --port 4173 --strictPort &) && sleep 4
-      - run: node .preview/shots.mjs m-phys-lift w-snow-landing w-storm-landing w-hurricane-diversion w-city-dusk-approach w-canyon-airstrip w-tornado-warning m-math-halving land:w-city-dusk-approach land:w-snow-landing land:w-hurricane-diversion
+      - run: node .preview/shots.mjs m-phys-lift m-math-halving w-hurricane-diversion w-canyon-airstrip w-city-dusk-approach land:w-city-dusk-approach
       - name: Save the screenshots on a throwaway branch
         if: always()
         run: |

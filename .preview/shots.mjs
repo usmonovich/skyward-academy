@@ -25,19 +25,22 @@ async function fly(id, w, h, waits, graphics = 'realistic', skip = false) {
   await page.reload();
   await page.waitForTimeout(1500);
   await page.waitForSelector('.splash', { state: 'detached', timeout: 15000 }).catch(() => {});
-  const guest = page.getByRole('button', { name: /Continue as guest/ });
-  if (await guest.count()) { await guest.first().click(); await page.waitForTimeout(800); }
+  const dismiss = async () => { for (let k = 0; k < 3; k++) { const g = page.getByRole('button', { name: /Continue as guest/ }); if (await g.count()) { await g.first().click().catch(() => {}); await page.waitForTimeout(600); } } };
+  await dismiss();
   await page.getByRole('button', { name: /Start mission/ }).first().click({ timeout: 15000 });
-  const guest2 = page.getByRole('button', { name: /Continue as guest/ });
-  if (await guest2.count()) { await guest2.first().click(); }
+  await page.waitForTimeout(500); await dismiss();
+  await page.waitForTimeout(3000);
+  const fps = await page.evaluate(() => new Promise((r) => { let n = 0; const t0 = performance.now(); let worst = 0; let lt = t0; function f() { const now = performance.now(); worst = Math.max(worst, now - lt); lt = now; n++; if (now - t0 < 4000) requestAnimationFrame(f); else r({ fps: +(n / ((now - t0) / 1000)).toFixed(2), worst: Math.round(worst) }); } requestAnimationFrame(f); }));
+  log.push(`${id} ${graphics}${skip ? ' land' : ''} fps ${JSON.stringify(fps)}`);
   let i = 0;
-  for (const ms of waits) { await page.waitForTimeout(ms); await page.screenshot({ path: `shots/${id}-${w}x${h}-${graphics}${skip ? '-land' : ''}-${i++}.png` }); }
+  for (const ms of waits) { await page.waitForTimeout(ms); await page.screenshot({ timeout: 90000, path: `shots/${id}-${w}x${h}-${graphics}${skip ? '-land' : ''}-${i++}.png` }); }
   const glc = await page.evaluate(() => document.querySelectorAll('canvas').length);
   log.push(`${id} ${w}x${h}: ${glc} canvases`);
   await page.close();
 }
 const list = process.argv.slice(2).filter((a) => !a.startsWith('land:'));
 const lands = process.argv.slice(2).filter((a) => a.startsWith('land:')).map((a) => a.slice(5));
+try { await fly(list[0], 1280, 720, [1000], 'classic'); } catch (e) { log.push(`classic failed: ${e.message}`); }
 for (const id of list) {
   try { await fly(id, 1280, 720, [5000, 7000]); } catch (e) { log.push(`${id} failed: ${e.message}`); }
 }
@@ -45,6 +48,5 @@ for (const id of lands) {
   try { await fly(id, 1280, 720, [4000, 3000, 3000, 3000], 'realistic', true); } catch (e) { log.push(`${id} land failed: ${e.message}`); }
 }
 try { await fly(list[0], 390, 844, [6000]); } catch (e) { log.push(`portrait failed: ${e.message}`); }
-try { await fly(list[0], 1280, 720, [5000], 'classic'); } catch (e) { log.push(`classic failed: ${e.message}`); }
 writeFileSync('shots/log.txt', log.join('\n'));
 await browser.close();
