@@ -1,0 +1,82 @@
+{
+  "en-listen-smoke-1": {
+    "prompt": "Где ощущается запах гари?",
+    "explain": "В записи звучит: \"In the rear galley.\""
+  },
+  "en-listen-smoke-2": {
+    "prompt": "Что было необычного в духовом шкафу?",
+    "explain": "В записи звучит: \"One of the ovens was hot although it was switched off.\""
+  },
+  "en-listen-smoke-3": {
+    "prompt": "Какое решение принимает командир воздушного судна?",
+    "explain": "В записи звучит: \"I am going to divert.\""
+  },
+  "en-listen-smoke-4": {
+    "prompt": "Сколько человек находится на борту?",
+    "explain": "В записи звучит: \"Forty-two persons on board.\""
+  },
+  "en-listen-smoke-5": {
+    "prompt": "Что пилот сообщает об опасных грузах?",
+    "explain": "В записи звучит: \"No dangerous goods.\""
+  },
+  "en-listen-laser-1": {
+    "prompt": "Какого цвета был лазер?",
+    "explain": "В записи звучит: \"Illuminated by a green laser.\""
+  },
+  "en-listen-laser-2": {
+    "prompt": "Откуда светил лазер?",
+    "explain": "В записи звучит: \"From the ground about three miles north-east of the field.\""
+  },
+  "en-listen-laser-3": {
+    "prompt": "Кто пострадал?",
+    "explain": "В записи звучит: \"The first officer ... has some spots in his vision.\""
+  },
+  "en-listen-laser-4": {
+    "prompt": "Почему командир воздушного судна не пострадал?",
+    "explain": "В записи звучит: \"I was looking down at the instruments at the time.\""
+  },
+  "en-listen-laser-5": {
+    "prompt": "О чём пилот просит диспетчера подхода (Approach)?",
+    "explain": "В записи звучит: \"We would appreciate it if you could warn the aircraft behind us.\""
+  },
+  "en-listen-hint-1": {
+    "prompt": "Как лучше всего охарактеризовать первую реплику второго пилота?",
+    "explain": "Она намекает на опасение, но не называет его прямо."
+  },
+  "en-listen-hint-2": {
+    "prompt": "Сколько минут полёта на топливе остаётся до начала расходования резерва?",
+    "explain": "В записи звучит: \"About twenty-five minutes of fuel before we are into the reserve.\""
+  },
+  "en-listen-hint-3": {
+    "prompt": "Почему второй пилот сомневается в оценке диспетчера?",
+    "explain": "В записи звучит: \"They said that twenty minutes ago as well.\""
+  },
+  "en-listen-hint-4": {
+    "prompt": "Что изменило ход событий?",
+    "explain": "В записи звучит: \"Minimum fuel. We can accept no further delay.\""
+  },
+  "en-listen-hint-5": {
+    "prompt": "К чему это привело?",
+    "explain": "В записи звучит: \"Leave the hold now ... you are number one.\""
+  },
+  "en-listen-fast-1": {
+    "prompt": "Что находится впереди Skyward 123?",
+    "explain": "В записи звучит: \"You are following a heavy on a four-mile final.\""
+  },
+  "en-listen-fast-2": {
+    "prompt": "Что означает фраза \"You might want to ease back\"?",
+    "explain": "Пилот отвечает: \"Reducing speed.\""
+  },
+  "en-listen-fast-3": {
+    "prompt": "Почему пилот не может пообещать освободить ВПП по первой рулёжной дорожке?",
+    "explain": "В записи звучит: \"The runway is wet, so I cannot promise it.\""
+  },
+  "en-listen-fast-4": {
+    "prompt": "Что означает фраза \"No pressure, the second exit is fine\"?",
+    "explain": "Диспетчер снимает свою просьбу."
+  },
+  "en-listen-fast-5": {
+    "prompt": "Что объясняет фраза \"There is one right behind you\"?",
+    "explain": "Следом вплотную идёт другое воздушное судно."
+  }
+}

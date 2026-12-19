@@ -1,0 +1,202 @@
+{
+  "en-clarify-2": {
+    "prompt": "Вам кажется, что диспетчер назвал эшелон полёта 80, но вы не уверены. Что вы скажете?",
+    "explain": "\"Confirm\" — просьба к диспетчеру подтвердить то, как вы его поняли."
+  },
+  "en-clarify-3": {
+    "prompt": "Для вашей проблемы нет стандартной фразы. Как следует поступить?",
+    "explain": "Обычный язык (plain language) используется, когда фразеология не охватывает ситуацию."
+  },
+  "en-clarify-4": {
+    "prompt": "Какое предложение наиболее ясно описывает техническую проблему?",
+    "explain": "Назовите систему и скажите, что это означает для полёта."
+  },
+  "en-clarify-5": {
+    "prompt": "Диспетчер спрашивает: \"What are your intentions?\" Какой ответ подходит?",
+    "explain": "Сообщите, что вы планируете сделать и в каком порядке."
+  },
+  "en-clarify-6": {
+    "prompt": "Вы не знаете, как по-английски называется отказавший агрегат. Какая стратегия здесь удачна?",
+    "explain": "Перефразирование позволяет не прерывать общение."
+  },
+  "en-clarify-7": {
+    "prompt": "Что ожидается от говорящего на рабочем уровне 4 ICAO?",
+    "explain": "Уровень 4 — это эффективное общение, а не безупречность."
+  },
+  "en-clarify-8": {
+    "prompt": "Слово \"Unable\" сообщает диспетчеру, что вы не можете выполнить указание.",
+    "explain": "Обычно после него называют причину."
+  },
+  "en-clarify-9": {
+    "prompt": "Расставьте элементы этой передачи в понятном порядке.",
+    "explain": "Позывной, проблема, причина, затем запрос."
+  },
+  "en-paraphrase-1": {
+    "prompt": "Какое предложение означает то же самое, что и \"We were unable to land because the runway was blocked\"?",
+    "explain": "Сохранены и причина (blocked runway — ВПП заблокирована), и следствие (no landing — посадка не состоялась)."
+  },
+  "en-paraphrase-2": {
+    "prompt": "Вставьте пропущенные слова: \"If we had left earlier, we ___ the storm.\"",
+    "explain": "Условное предложение третьего типа (Third Conditional): if + Past Perfect, would have + причастие прошедшего времени (past participle)."
+  },
+  "en-paraphrase-3": {
+    "prompt": "Вставьте пропущенные слова: \"Had the crew not noticed the leak, the fuel ___ out.\"",
+    "explain": "\"Had the crew not ...\" — формальный вариант конструкции \"If the crew had not ...\"."
+  },
+  "en-paraphrase-4": {
+    "prompt": "Вставьте пропущенное слово: \"The aircraft, ___ had just been refuelled, was ready to depart.\"",
+    "explain": "\"Which\" вводит дополнительные сведения о предмете."
+  },
+  "en-paraphrase-5": {
+    "prompt": "Диспетчер говорит: \"Expect a delay of indeterminate length.\" Что это означает?",
+    "explain": "\"Indeterminate\" означает «неустановленный» или «неизвестный»."
+  },
+  "en-paraphrase-6": {
+    "prompt": "Какое донесение самое точное?",
+    "explain": "В нём сказано, что произошло, где, когда и что за этим последовало."
+  },
+  "en-paraphrase-7": {
+    "prompt": "Вас не поняли. Какая стратегия лучше всего?",
+    "explain": "Перефразирование — ключевой навык на более высоких уровнях."
+  },
+  "en-paraphrase-8": {
+    "prompt": "Сопоставьте каждое формальное слово с его простым эквивалентом.",
+    "explain": "Зная оба варианта, вы сможете выбрать более понятное слово."
+  },
+  "en-paraphrase-9": {
+    "prompt": "Вставьте пропущенное слово: \"Not only ___ the visibility poor, but the wind was also gusting.\"",
+    "explain": "Если предложение начинается с \"not only\", глагол ставится перед подлежащим (инверсия)."
+  },
+  "en-nuance-1": {
+    "prompt": "Диспетчер говорит: \"I'd suggest you make your decision sooner rather than later.\" Что это подразумевает?",
+    "explain": "За вежливой формулировкой скрывается предупреждение."
+  },
+  "en-nuance-2": {
+    "prompt": "Пилот говорит: \"We're a little tight on fuel.\" Что понимает внимательный слушатель?",
+    "explain": "Преуменьшение скрывает срочность. Попросите прямо и конкретно сообщить остаток топлива."
+  },
+  "en-nuance-3": {
+    "prompt": "Почему в радиообмене следует избегать идиом вроде \"we're in a bit of a pickle\"?",
+    "explain": "Смысл идиомы невозможно вывести из значений составляющих её слов."
+  },
+  "en-nuance-4": {
+    "prompt": "Какой ответ лучше всего соответствует профессиональному регистру, если вы отказываетесь выполнить указание?",
+    "explain": "Кратко, нейтрально, с причиной и альтернативой."
+  },
+  "en-nuance-5": {
+    "prompt": "Как должен поступать говорящий экспертного уровня в разговоре с собеседником, который владеет языком хуже?",
+    "explain": "Ответственность за то, чтобы его поняли, несёт говорящий экспертного уровня."
+  },
+  "en-nuance-6": {
+    "prompt": "Фразу \"go ahead\" в радиообмене могут понять неправильно. Как её могут истолковать?",
+    "explain": "Поэтому предпочтительна фраза \"pass your message\"."
+  },
+  "en-nuance-7": {
+    "prompt": "Второй пилот говорит: \"Captain, that cloud ahead looks rather unfriendly.\" Что он, скорее всего, имеет в виду?",
+    "explain": "Намёк — ненадёжный способ сообщить об угрозе безопасности. Прямое высказывание безопаснее."
+  },
+  "en-nuance-8": {
+    "prompt": "Чем главным образом экспертный уровень 6 ICAO отличается от уровня 5?",
+    "explain": "Уровень 6 — это широта, точность и тонкость владения языком, а не скорость речи или акцент."
+  },
+  "en-nuance-9": {
+    "prompt": "Носитель английского языка безопасно общается в радиообмене, не адаптируя свою речь.",
+    "explain": "Носители языка тоже обязаны пользоваться стандартной фразеологией и подстраиваться под слушателей."
+  },
+  "en-listen-atis-1": {
+    "prompt": "Какая ВПП используется?",
+    "explain": "В передаче звучит: \"runway in use two seven\"."
+  },
+  "en-listen-atis-2": {
+    "prompt": "Какое значение QNH?",
+    "explain": "В передаче звучит: \"QNH one zero one six\"."
+  },
+  "en-listen-atis-3": {
+    "prompt": "Какой ветер?",
+    "explain": "В передаче звучит: \"Wind two four zero degrees, one two knots\"."
+  },
+  "en-listen-atis-4": {
+    "prompt": "Какую букву информации нужно сообщить при первом выходе на связь?",
+    "explain": "В передаче звучит: \"Advise on first contact you have information Charlie\"."
+  },
+  "en-listen-bird-1": {
+    "prompt": "Что случилось с воздушным судном?",
+    "explain": "Пилот сообщает: \"a bird strike on departure\"."
+  },
+  "en-listen-bird-2": {
+    "prompt": "Что хочет сделать пилот?",
+    "explain": "Пилот говорит: \"We would like to return for a precautionary landing\"."
+  },
+  "en-listen-bird-3": {
+    "prompt": "Нужна ли пилоту помощь?",
+    "explain": "Пилот говорит: \"Negative assistance\"."
+  },
+  "en-listen-bird-4": {
+    "prompt": "Сколько минут нужно экипажу на выполнение контрольной карты?",
+    "explain": "В записи звучит: \"About five minutes\"."
+  },
+  "en-listen-brief-1": {
+    "prompt": "Откуда дует ветер?",
+    "explain": "В записи звучит: \"The wind is from the west at ten knots.\""
+  },
+  "en-listen-brief-2": {
+    "prompt": "Когда ожидается дождь?",
+    "explain": "В записи звучит: \"At about two o'clock this afternoon.\""
+  },
+  "en-listen-brief-3": {
+    "prompt": "К какому времени они должны вернуться на землю?",
+    "explain": "В записи звучит: \"Back on the ground by half past one.\""
+  },
+  "en-listen-brief-4": {
+    "prompt": "Что они сделают, если облачность опустится слишком низко?",
+    "explain": "В записи звучит: \"We will return early.\""
+  },
+  "en-listen-delay-1": {
+    "prompt": "Примерно на сколько минут задерживается вылет?",
+    "explain": "В записи звучит: \"Delayed by about forty minutes.\""
+  },
+  "en-listen-delay-2": {
+    "prompt": "Какова причина задержки?",
+    "explain": "В записи звучит: \"A small problem with one of the tyres.\""
+  },
+  "en-listen-delay-3": {
+    "prompt": "Как командир воздушного судна характеризует эти работы?",
+    "explain": "В записи звучит: \"This is a routine job.\""
+  },
+  "en-listen-delay-4": {
+    "prompt": "Что означает фраза \"We expect to make up some of the time in the air\"?",
+    "explain": "\"Make up time\" — наверстать часть задержки."
+  },
+  "en-listen-gear-1": {
+    "prompt": "В чём проблема?",
+    "explain": "В записи звучит: \"The left main gear light is not showing green.\""
+  },
+  "en-listen-gear-2": {
+    "prompt": "На какой высоте (в футах) воздушному судну предписано выполнять ожидание?",
+    "explain": "В записи звучит: \"Altitude four thousand feet.\""
+  },
+  "en-listen-gear-3": {
+    "prompt": "Почему предлагается проход на малой высоте?",
+    "explain": "В записи звучит: \"So that the tower can inspect the gear.\""
+  },
+  "en-listen-gear-4": {
+    "prompt": "Примерно сколько минут воздушное судно может находиться в зоне ожидания?",
+    "explain": "В записи звучит: \"Fuel for about one hour of holding.\""
+  },
+  "en-listen-rwy-1": {
+    "prompt": "Какую ВПП теперь следует ожидать?",
+    "explain": "В записи звучит: \"Expect runway zero nine.\""
+  },
+  "en-listen-rwy-2": {
+    "prompt": "Почему сменилась ВПП?",
+    "explain": "В записи звучит: \"The wind has changed.\""
+  },
+  "en-listen-rwy-3": {
+    "prompt": "Как пилот реагирует на неожиданное указание?",
+    "explain": "Пилот переспрашивает: \"Confirm runway zero nine?\""
+  },
+  "en-listen-rwy-4": {
+    "prompt": "Какой курс задан воздушному судну?",
+    "explain": "В записи звучит: \"Turn left heading one eight zero.\""
+  }
+}
