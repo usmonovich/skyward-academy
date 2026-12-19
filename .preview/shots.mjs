@@ -6,21 +6,22 @@ const BASE = 'http://localhost:4173/';
 mkdirSync('shots', { recursive: true });
 const browser = await chromium.launch({ channel: 'chrome', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const log = [];
-async function fly(id, w, h, waits, graphics = 'realistic', skip = false) {
+async function fly(id, w, h, waits, graphics = 'realistic', skip = false, pvOff = '') {
   const page = await browser.newPage({ viewport: { width: w, height: h } });
   page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') log.push(`${id} ${m.type()}: ${m.text()}`); });
   page.on('pageerror', (e) => log.push(`${id} pageerror: ${e.message}`));
   await page.goto(BASE + '#/');
   await page.waitForTimeout(1500);
-  await page.evaluate(({ seed, graphics, skip }) => {
+  await page.evaluate(({ seed, graphics, skip, pvOff }) => {
     const r = JSON.parse(localStorage.getItem('skyward.v1') || 'null') || { active: 'pv', profiles: { pv: { id: 'pv', name: 'Preview', guest: true, created: Date.now(), xp: 0, lessons: {}, english: {}, settings: {} } } };
     const p = r.profiles[r.active]; p.english = p.english || {}; p.settings = p.settings || {};
     for (const l of seed.lessons) p.lessons[l] = { passed: true, best: 100, attempts: 1 };
     for (const e of seed.english) p.english[e] = { done: true, best: 100 };
     p.seenTutorial = true; p.settings.quality = 'high'; p.settings.graphics = graphics; p.settings.assisted = !!skip;
     if (skip) localStorage.setItem('pvSkip', '1'); else localStorage.removeItem('pvSkip');
+    if (pvOff) localStorage.setItem('pvOff', pvOff); else localStorage.removeItem('pvOff');
     localStorage.setItem('skyward.v1', JSON.stringify(r));
-  }, { seed, graphics, skip });
+  }, { seed, graphics, skip, pvOff });
   await page.goto(BASE + '#/fly/' + id);
   await page.reload();
   await page.waitForTimeout(1500);
@@ -31,7 +32,7 @@ async function fly(id, w, h, waits, graphics = 'realistic', skip = false) {
   await page.waitForTimeout(500); await dismiss();
   await page.waitForTimeout(3000);
   const fps = await page.evaluate(() => new Promise((r) => { let n = 0; const t0 = performance.now(); let worst = 0; let lt = t0; function f() { const now = performance.now(); worst = Math.max(worst, now - lt); lt = now; n++; if (now - t0 < 4000) requestAnimationFrame(f); else r({ fps: +(n / ((now - t0) / 1000)).toFixed(2), worst: Math.round(worst) }); } requestAnimationFrame(f); }));
-  log.push(`${id} ${graphics}${skip ? ' land' : ''} fps ${JSON.stringify(fps)}`);
+  log.push(`${id} ${graphics}${skip ? ' land' : ''} off=${pvOff} fps ${JSON.stringify(fps)}`);
   let i = 0;
   for (const ms of waits) { await page.waitForTimeout(ms); await page.screenshot({ timeout: 90000, path: `shots/${id}-${w}x${h}-${graphics}${skip ? '-land' : ''}-${i++}.png` }); }
   const glc = await page.evaluate(() => document.querySelectorAll('canvas').length);
@@ -40,13 +41,8 @@ async function fly(id, w, h, waits, graphics = 'realistic', skip = false) {
 }
 const list = process.argv.slice(2).filter((a) => !a.startsWith('land:'));
 const lands = process.argv.slice(2).filter((a) => a.startsWith('land:')).map((a) => a.slice(5));
-try { await fly(list[0], 1280, 720, [1000], 'classic'); } catch (e) { log.push(`classic failed: ${e.message}`); }
-for (const id of list) {
-  try { await fly(id, 1280, 720, [5000, 7000]); } catch (e) { log.push(`${id} failed: ${e.message}`); }
+for (const off of ['', 'trees', 'clouds', 'craft', 'terrain', 'shadow', 'statics', 'sky', 'trees,clouds,craft,shadow,statics']) {
+  try { await fly('m-phys-lift', 1280, 720, [500], 'realistic', false, off); } catch (e) { log.push(`off=${off} failed: ${e.message}`); }
 }
-for (const id of lands) {
-  try { await fly(id, 1280, 720, [4000, 3000, 3000, 3000], 'realistic', true); } catch (e) { log.push(`${id} land failed: ${e.message}`); }
-}
-try { await fly(list[0], 390, 844, [6000]); } catch (e) { log.push(`portrait failed: ${e.message}`); }
 writeFileSync('shots/log.txt', log.join('\n'));
 await browser.close();

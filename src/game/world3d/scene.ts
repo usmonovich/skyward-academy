@@ -1011,6 +1011,17 @@ export function createWorld3D(overlay: HTMLCanvasElement, setup: WorldSetup): Wo
     truck.traverse((o) => { if (o.userData.flash) o.visible = f.still || Math.floor(f.t * 4) % 2 === 0; });
     statics.children.forEach((o) => { if (o.userData.sock && !f.still) o.rotation.x = Math.sin(f.t * (5 + windK * 10)) * (0.08 + windK * 0.1); });
 
+    // PREVIEW ONLY: switch parts off to find what costs the most.
+    const off = (typeof localStorage !== 'undefined' && localStorage.getItem('pvOff')) || '';
+    if (off) {
+      if (off.includes('trees')) trees.visible = false;
+      if (off.includes('clouds')) cloudGroup.visible = false;
+      if (off.includes('craft')) plane.visible = false;
+      if (off.includes('terrain')) { farBand.mesh.visible = false; if (nearBand) nearBand.mesh.visible = false; }
+      if (off.includes('shadow')) { sunLight.castShadow = false; }
+      if (off.includes('statics')) statics.visible = false;
+      if (off.includes('sky')) sky.visible = false;
+    }
     renderer.render(scene, camera);
   }
 
