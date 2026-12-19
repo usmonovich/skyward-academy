@@ -1,5 +1,42 @@
 // English UI strings: exams. The shape of this object defines the keys every language must provide.
+import { pl } from '../../types';
 
 export default {
+  modeExam: 'Examination mode', modePractice: 'Practice mode', chip: '{pool} · {mode}',
+  timeLeft: '{time} left',
+  navGroup: 'Question navigation',
+  dot: {
+    answered: 'Question {n}, answered', notAnswered: 'Question {n}, not answered',
+    answeredFlag: 'Question {n}, answered, bookmarked', notAnsweredFlag: 'Question {n}, not answered, bookmarked',
+  },
+  qOf: 'Question {i} of {n}',
+  removeBookmark: 'Remove bookmark', bookmark: 'Bookmark this question to review before submitting',
+  previous: 'Previous', check: 'Check answer', next: 'Next', finish: 'Finish and see results',
+  answered: '{a} of {n} answered', answeredFlag: '{a} of {n} answered · {f} bookmarked',
+  submitNow: 'Submit now',
+  confirmTitle: 'Submit with unanswered questions?',
+  unanswered: pl({ one: '{n} question is not answered and will be marked incorrect.', other: '{n} questions are not answered and will be marked incorrect.' }),
+  submitAnyway: 'Submit anyway', keepWorking: 'Keep working',
+  results: 'Exam results',
+  correctIn: '{c} of {n} correct in {time}',
+  passText: 'At or above the 75% practice benchmark. Official pass marks are set by each authority (commonly 70–75%).',
+  failText: 'Below the 75% practice benchmark. Review the explanations and your weak topics, then try again. Official pass marks are set by each authority (commonly 70–75%).',
+  retake: 'Retake with new questions', backToCenter: 'Back to Exam Center',
+  byTopic: 'Results by topic', topicScore: '{topic} score',
+  review: 'Answer review', questionN: 'Question {n}',
+  title: 'Exam Center', sub: 'Timed or untimed practice with full review.',
+  about: 'About these questions',
+  aboutText: 'These are **practice examinations**. Every question is an original practice question or a scenario-based training question written for Skyward Academy. None is an official examination question, and results have no official standing.',
+  setup: 'Set up your exam', subject: 'Subject', topic: 'Topic', allTopics: 'All topics', count: 'Number of questions', mode: 'Mode',
+  optPractice: 'Practice — explanation after each answer', optExam: 'Examination — feedback only after submission',
+  timeLimit: 'Time limit (examination mode)', noLimit: 'No limit',
+  available: pl({ one: '{n} question available.', other: '{n} questions available.' }),
+  availableAll: pl({ one: '{n} question available — this exam will use all {n}.', other: '{n} questions available — this exam will use all {n}.' }),
+  start: 'Start exam',
+  history: 'Exam history and performance',
+  attempts: pl({ one: '{n} attempt', other: '{n} attempts' }),
+  emptyHistory: 'Your results will appear here after your first exam.',
+  chartAria: 'Bar chart of recent exam scores',
+  histExam: 'Exam', histPractice: 'Practice',
+  histDetail: '{c}/{n} · {time} · {date}',
 };
-

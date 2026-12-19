@@ -5,6 +5,9 @@ import type { ExamRecord, MissionDef, MissionResult, Progress, Question, Setting
 import { GAME_AIRCRAFT } from '../content/reference';
 import { dailyFor, dayKey, newAchievements, rankFor, XP } from '../engine/gamification';
 import { newCard, review } from '../engine/srs';
+import { fmtDateTime, t } from '../i18n/core';
+import { achievementDesc, achievementName, dailyText, rankName } from '../i18n/names';
+import { lzAircraft } from '../i18n/content';
 
 const KEY = 'skyward.v1';
 interface Root { active: string; profiles: Record<string, Progress> }
@@ -65,9 +68,10 @@ function writeBackup(reason: string, r: Root = root) {
   } catch { /* backup is best effort */ }
 }
 
-let loadNotice: string | null = null;
+// The notice is worded when it is taken (after the language is applied), not while the store loads at import time.
+let loadNotice: (() => string) | null = null;
 /** Message about a recovery performed at start-up, shown once by the app. */
-export const takeLoadNotice = (): string | null => { const n = loadNotice; loadNotice = null; return n; };
+export const takeLoadNotice = (): string | null => { const n = loadNotice; loadNotice = null; return n ? n() : null; };
 
 function load(): Root {
   const raw = storage()?.getItem(KEY);
@@ -81,10 +85,10 @@ function load(): Root {
     for (const b of readBackups()) {
       try {
         const ok = normalise(JSON.parse(b.data) as Root);
-        if (ok) { try { storage()?.setItem(KEY, JSON.stringify(ok)); } catch { /* ignore */ } loadNotice = `Your saved progress could not be read, so the automatic backup from ${new Date(b.at).toLocaleString('en-GB')} was restored (${b.xp} XP, ${b.lessons} lessons passed).`; return ok; }
+        if (ok) { try { storage()?.setItem(KEY, JSON.stringify(ok)); } catch { /* ignore */ } loadNotice = () => t('store.recovered', { date: fmtDateTime(b.at), xp: b.xp, n: b.lessons }); return ok; }
       } catch { /* try the next one */ }
     }
-    loadNotice = 'Your saved progress could not be read and no backup was found. A copy of the unreadable data was kept in this browser.';
+    loadNotice = () => t('store.recoveredNone');
   }
   return { active: 'guest', profiles: { guest: freshProgress('guest', 'Cadet', true) } };
 }
@@ -98,6 +102,9 @@ const save = () => {
   listeners.forEach((l) => l());
 };
 const subscribe = (l: () => void) => { listeners.add(l); return () => listeners.delete(l); };
+
+/** The default profile name is stored as the English 'Cadet'; show it in the current language (display only). */
+export const displayName = (name: string): string => (name === 'Cadet' ? t('app.welcome.defaultName') : name);
 
 export const getProgress = (): Progress => root.profiles[root.active];
 /** Lets non-React code (cloud sync) react to every saved change. */
@@ -130,13 +137,13 @@ function commit(fn: (p: Progress) => void) {
   const daily = dailyFor(today);
   if (!p.daily.claimed && (p.daily.counts[daily.key] ?? 0) >= daily.target) {
     p.daily.claimed = true; p.xp += XP.daily;
-    toast('xp', `Daily challenge complete  +${XP.daily} XP`, daily.text);
+    toast('xp', t('store.dailyDone', { xp: XP.daily }), dailyText(daily));
   }
   if (p.xp !== before.xp || !p.activity[today]) p.activity[today] = (p.activity[today] ?? 0) + Math.max(1, p.xp - before.xp);
-  for (const a of newAchievements(p)) { p.achievements[a.id] = Date.now(); toast('badge', `Achievement: ${a.name}`, a.desc); }
-  for (const ac of GAME_AIRCRAFT) if (before.xp < ac.unlockXp && p.xp >= ac.unlockXp) toast('unlock', `Aircraft unlocked: ${ac.name}`, ac.cls);
+  for (const a of newAchievements(p)) { p.achievements[a.id] = Date.now(); toast('badge', t('store.achievement', { name: achievementName(a) }), achievementDesc(a)); }
+  for (const ac of GAME_AIRCRAFT) if (before.xp < ac.unlockXp && p.xp >= ac.unlockXp) toast('unlock', t('store.aircraftUnlocked', { name: ac.name }), lzAircraft(ac).cls);
   const r0 = rankFor(before.xp); const r1 = rankFor(p.xp);
-  if (r1.index > r0.index) toast('unlock', `New rank: ${r1.name}`, 'In-game educational rank');
+  if (r1.index > r0.index) toast('unlock', t('store.newRank', { name: rankName(r1.name) }), t('store.rankNote'));
   root = { ...root, profiles: { ...root.profiles, [root.active]: p } };
   save();
 }
@@ -257,15 +264,15 @@ export const actions = {
   /** Restores a backup by its timestamp. The current state is backed up first so a restore can itself be undone. */
   restoreBackup(at: number): string | null {
     const rec = readBackups().find((b) => b.at === at);
-    if (!rec) return 'That backup no longer exists.';
+    if (!rec) return t('store.backupGone');
     try {
       const ok = normalise(JSON.parse(rec.data) as Root);
-      if (!ok) return 'That backup could not be read.';
+      if (!ok) return t('store.backupUnreadable');
       writeBackup('Before restore');
       root = ok;
       save();
       return null;
-    } catch { return 'That backup could not be read.'; }
+    } catch { return t('store.backupUnreadable'); }
   },
   /** When the user last exported a progress file (milliseconds), or 0. */
   lastExport(): number { try { return Number(storage()?.getItem(EXPORT_KEY)) || 0; } catch { return 0; } },
@@ -273,13 +280,13 @@ export const actions = {
     try {
       writeBackup('Before import');
       const data = JSON.parse(json) as Progress;
-      if (typeof data.xp !== 'number' || typeof data.lessons !== 'object') return 'This file is not a Skyward Academy progress export.';
+      if (typeof data.xp !== 'number' || typeof data.lessons !== 'object') return t('store.notExport');
       const id = root.active;
       const merged = { ...freshProgress(id, data.name ?? 'Cadet', root.profiles[id].guest), ...data, id, guest: root.profiles[id].guest, settings: { ...DEFAULT_SETTINGS, ...data.settings } };
       root = { ...root, profiles: { ...root.profiles, [id]: merged } };
       save();
       return null;
-    } catch { return 'The file could not be read. Choose a JSON file exported from Skyward Academy.'; }
+    } catch { return t('store.fileUnreadable'); }
   },
 };
 

@@ -1,7 +1,63 @@
 // Russian UI strings: lesson. Must have exactly the keys of src/i18n/en/ui/lesson.ts (checked by TypeScript).
-import { pl, type UiShape } from '../../types';
+import type { UiShape } from '../../types';
 
 export default {
+  steps: { overview: 'Обзор', concept: 'Теория', examples: 'Примеры', practice: 'Практика', assessment: 'Итоговый тест', mission: 'Миссия', complete: 'Итоги' },
+  formula: {
+    open: 'Открыть в справочнике формул', notes: 'Технические примечания и типичные ошибки', valid: 'Применима, когда:', mistakes: 'Типичные ошибки:',
+  },
+  assess: {
+    details: 'Сведения об итоговом тесте', passMark: 'Проходной балл {pct}', passedBest: 'Сдано · лучший результат {pct}',
+    passed: 'Итоговый тест сдан', notPassed: 'Пока не сдано', score: 'Верных ответов: {correct} из {total}.',
+    earned: 'Вы заработали {n} XP и открыли лётную миссию.', stands: 'Ваш прежний результат засчитан. Лётная миссия доступна.',
+    need: 'Нужно набрать {pct}. Прочитайте объяснения ниже, повторите урок и попробуйте снова — пересдача ничем не грозит.',
+    toBriefing: 'К брифингу миссии', retake: 'Пересдать тест', retakeHigher: 'Пересдать на более высокий балл',
+    question: 'Вопрос {n}', answered: 'Отвечено: {n} из {total}', submit: 'Отправить ответы',
+  },
+  examples: { predict: 'Прежде чем открыть очередной шаг, попробуйте предсказать его.', title: 'Пример {n}: {title}', nextStep: 'Показать следующий шаг', complete: 'Пример разобран' },
+  notAvailable: 'Урок недоступен',
+  notAvailableText: 'Такого урока нет, или он ещё не опубликован.',
+  lockedText: 'Этот урок откроется, когда вы сдадите предыдущий урок модуля «{module}».',
+  openTrack: 'Открыть курс «{title}»',
+  unsave: 'Убрать урок из сохранённых',
+  save: 'Сохранить урок',
+  phases: 'Этапы урока',
+  details: 'Сведения об уроке',
+  draftTitle: 'Написано для Skyward Academy и ожидает независимой экспертной проверки',
+  draft: 'Черновик · ожидает экспертной проверки',
+  keyIdea: 'Главная идея',
+  willBeAble: 'Вы научитесь',
+  prereqSources: 'Что нужно знать заранее и источники ({n})',
+  prereqs: 'Что нужно знать заранее',
+  passed: 'Сдано',
+  recommendedFirst: 'Рекомендуется сначала',
+  noPrereqs: 'Ничего. Этот урок начинается с нуля.',
+  sources: 'Источники',
+  jurisdiction: {
+    'EASA Member States': 'Государства — члены EASA', 'EU and EASA Member States': 'ЕС и государства — члены EASA', Educational: 'Учебный материал',
+    'International (193 parties)': 'Международный (193 участника)', 'International (ICAO Contracting States)': 'Международный (государства — члены ИКАО)',
+    International: 'Международный', 'United Kingdom; ICAO code format': 'Великобритания; формат кодов ИКАО', 'United States (FAA)': 'США (FAA)',
+  },
+  start: 'Начать урок',
+  stopReading: 'Остановить чтение вслух',
+  readAloud: 'Прочитать вслух «{title}»',
+  toExamples: 'Перейти к разобранным примерам',
+  toPractice: 'Перейти к практике',
+  finishPractice: 'Завершить практику',
+  practiceComplete: 'Практика завершена',
+  ready: 'Вы готовы к итоговому тесту.',
+  review: 'Перед итоговым тестом стоит повторить теорию или спросить наставника. Практика на вашу оценку не влияет.',
+  practiseAgain: 'Потренироваться ещё',
+  reviewConcept: 'Повторить теорию',
+  takeAssessment: 'Пройти итоговый тест',
+  mission: {
+    unlocked: 'Лётная миссия открыта', objective: 'Задача:', briefing: 'Брифинг миссии', practise: 'Что вы отработаете:',
+    flyAgain: 'Лететь снова', start: 'Начать миссию', skip: 'Пока пропустить миссию',
+    optional: 'Необязательно. Урок уже пройден; режим с подсказками описан в брифинге.',
+  },
+  done: {
+    title: 'Урок пройден', assessment: 'Результат теста', mission: 'Результат миссии', missionScore: '{best} / 1000', notFlown: 'Ещё не выполнялась',
+    xp: 'Получено XP', mastery: 'Освоение темы', masteryTopic: 'Освоение темы · {topic}', topicMastery: 'Освоение темы',
+    next: 'Следующий урок: {title}', exams: 'Открыть экзаменационный центр', fly: 'Выполнить миссию', review: 'Повторить урок',
+  },
 } satisfies UiShape['lesson'];
-
-void pl;

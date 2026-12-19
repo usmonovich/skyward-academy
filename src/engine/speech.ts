@@ -1,6 +1,9 @@
 // Browser speech services: text-to-speech (speechSynthesis) and speech-to-text (Web Speech API).
 // Speech recognition is provided by the browser vendor; in Chrome and Edge the audio is sent to the
 // vendor's servers for transcription. This app never stores or uploads audio itself.
+// Recognition and voices stay English (the learner speaks Aviation English); only the messages are translated.
+import { t } from '../i18n/core';
+import type { TKey } from '../i18n/types';
 
 export const canSpeak = () => typeof window !== 'undefined' && 'speechSynthesis' in window;
 
@@ -41,23 +44,24 @@ function recognitionCtor(): (new () => RecognitionLike) | undefined {
 
 export const canListen = () => !!recognitionCtor();
 
-const ERRORS: Record<string, string> = {
-  'not-allowed': 'Microphone permission was denied. Allow microphone access in your browser, or type your transmission instead.',
-  'service-not-allowed': 'Speech recognition is blocked in this browser. Type your transmission instead.',
-  'no-speech': 'No speech was detected. Check your microphone and try again, or type your transmission.',
-  'audio-capture': 'No microphone was found. Connect one, or type your transmission.',
-  network: 'Speech recognition needs an internet connection in this browser. Type your transmission instead.',
+// Keys, not text: messages are translated when the error happens, in the language the learner is using then.
+const ERRORS: Record<string, TKey> = {
+  'not-allowed': 'engine.speech.notAllowed',
+  'service-not-allowed': 'engine.speech.serviceNotAllowed',
+  'no-speech': 'engine.speech.noSpeech',
+  'audio-capture': 'engine.speech.audioCapture',
+  network: 'engine.speech.network',
 };
 
 /** Starts one recognition pass. The browser asks for microphone permission the first time this is called. */
 export function listen(cb: { onResult: (text: string, confidence: number) => void; onError: (message: string) => void; onEnd: () => void }): () => void {
   const C = recognitionCtor();
-  if (!C) { cb.onError('Speech recognition is not available in this browser. Type your transmission instead.'); cb.onEnd(); return () => {}; }
+  if (!C) { cb.onError(t('engine.speech.unavailable')); cb.onEnd(); return () => {}; }
   const r = new C();
   r.lang = 'en-US'; r.interimResults = false; r.continuous = false; r.maxAlternatives = 1;
   r.onresult = (e) => { const alt = e.results[0][0]; cb.onResult(alt.transcript, alt.confidence); };
-  r.onerror = (e) => cb.onError(ERRORS[e.error] ?? `Speech recognition error: ${e.error}. You can type your transmission instead.`);
+  r.onerror = (e) => cb.onError(ERRORS[e.error] ? t(ERRORS[e.error]) : t('engine.speech.unknown', { code: e.error }));
   r.onend = () => cb.onEnd();
-  try { r.start(); } catch { cb.onError('Could not start speech recognition. Type your transmission instead.'); cb.onEnd(); }
+  try { r.start(); } catch { cb.onError(t('engine.speech.startFailed')); cb.onEnd(); }
   return () => { try { r.abort(); } catch { /* already stopped */ } };
 }

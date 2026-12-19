@@ -3,9 +3,16 @@
 // Otherwise the interval grows: 1 day, 6 days, then previous interval × ease factor.
 // Ease factor: EF' = EF + (0.1 − (5 − q) × (0.08 + (5 − q) × 0.02)), never below 1.3.
 import type { CardState } from '../types';
+import { t } from '../i18n/core';
 
 export const DAY = 86_400_000;
+/** Self-grades. `label` is an id (also used as a CSS class); show it with gradeName() and gradeWhen(). */
 export const GRADES = [{ q: 1, label: 'Again' }, { q: 3, label: 'Hard' }, { q: 4, label: 'Good' }, { q: 5, label: 'Easy' }] as const;
+export type GradeLabel = (typeof GRADES)[number]['label'];
+/** The grade's button text in the current language. */
+export const gradeName = (label: GradeLabel) => t(`quiz.grades.${label}`);
+/** When a card graded q comes back, in words, in the current language. */
+export const gradeWhen = (q: number) => t(q < 3 ? 'quiz.grades.againWhen' : q === 3 ? 'quiz.grades.hardWhen' : q === 4 ? 'quiz.grades.goodWhen' : 'quiz.grades.easyWhen');
 
 export const newCard = (now = Date.now()): CardState => ({ ef: 2.5, interval: 0, reps: 0, due: now, lapses: 0 });
 

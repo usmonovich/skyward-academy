@@ -2,6 +2,7 @@
 import type { Progress } from '../types';
 import { findLesson, isUnlocked, liveLessons, questionById, recommendedLesson } from '../content';
 import { isDue } from './srs';
+import { t } from '../i18n/core';
 
 export interface TopicStat { topic: string; correct: number; total: number; pct: number }
 
@@ -34,23 +35,24 @@ export function studyPlan(p: Progress): PlanItem[] {
   let used = 0;
   const add = (minutes: number, text: string, link: string) => { if (used + minutes <= budget + 2 || items.length === 0) { items.push({ minutes, text, link }); used += minutes; } };
   const due = dueCards(p).length;
-  if (due) add(Math.min(5, Math.ceil(due / 4)), `Review ${due} due flashcard${due === 1 ? '' : 's'}`, 'knowledge/flashcards');
-  if (p.mistakes.length) add(5, `Retry ${Math.min(p.mistakes.length, 5)} questions from your mistake queue`, 'knowledge/revision');
+  if (due) add(Math.min(5, Math.ceil(due / 4)), t('home.plan.cards', { n: due }), 'knowledge/flashcards');
+  if (p.mistakes.length) add(5, t('home.plan.mistakes', { n: Math.min(p.mistakes.length, 5) }), 'knowledge/revision');
   const rev = revisionLessons(p)[0];
-  if (rev) { const l = findLesson(rev)?.lesson; if (l) add(l.minutes, `Revise "${l.title}"`, `lesson/${l.id}`); }
+  if (rev) { const l = findLesson(rev)?.lesson; if (l) add(l.minutes, t('home.plan.revise', { title: l.title }), `lesson/${l.id}`); }
   const next = recommendedLesson(p);
-  if (next) add(next.minutes, `New lesson: "${next.title}"`, `lesson/${next.id}`);
+  if (next) add(next.minutes, t('home.plan.newLesson', { title: next.title }), `lesson/${next.id}`);
   const strong = strongTopics(p).length >= 3;
-  if (strong) add(8, 'Optional challenge: 10-question timed practice exam', 'exams');
-  if (used + 5 <= budget) add(5, 'Aviation English: one short exercise', 'english');
+  if (strong) add(8, t('home.plan.challenge'), 'exams');
+  if (used + 5 <= budget) add(5, t('home.plan.english'), 'english');
   return items;
 }
 
 export function weeklyPlan(p: Progress): string {
   const remaining = liveLessons().filter((l) => !p.lessons[l.id]?.passed).length;
   const perWeek = Math.max(1, Math.floor((p.settings.dailyMinutes * 5) / 25));
-  if (!remaining) return 'You have passed every published lesson. Keep your knowledge fresh with flashcards and practice exams while new lessons are developed.';
-  return `At ${p.settings.dailyMinutes} minutes a day, five days a week, plan about ${perWeek} new lesson${perWeek === 1 ? '' : 's'} per week plus daily flashcards. ${remaining} published lesson${remaining === 1 ? '' : 's'} remain — roughly ${Math.ceil(remaining / perWeek)} week${Math.ceil(remaining / perWeek) === 1 ? '' : 's'}.`;
+  if (!remaining) return t('home.plan.allDone');
+  const weeks = t('home.plan.weeks', { n: Math.ceil(remaining / perWeek) });
+  return `${t('home.plan.pace', { n: perWeek, min: p.settings.dailyMinutes })} ${t('home.plan.remain', { n: remaining, weeks })}`;
 }
 
 export const unlockedCount = (p: Progress) => liveLessons().filter((l) => isUnlocked(l.id, p)).length;

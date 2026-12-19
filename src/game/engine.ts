@@ -11,7 +11,9 @@ import { drawAircraft } from './art';
 import { cloudColor, drawFog, drawLightning, drawPrecip, drawRain, drawRunwayLights, drawSkyExtras, drawStormSky, drawTornado, drawTrail, isLowLight, isNight, lightningAt } from './weather';
 import { drawAirport, drawCloudLayer, drawForest, drawSeaGlints, drawShadow, drawSnowCaps, type Edge } from './scenery';
 import type { World3D, WorldFrame } from './world3d/scene';
-import { AIM, PHASES, approachStart, glideY, phaseAt, phasePlan, slopeLights, touchdownZone, type PhaseId } from './phases';
+import { fmtFixed, fmtNum, fmtPct, t as tr } from '../i18n/core';
+import { lzUnit } from '../i18n/units';
+import { AIM, PHASES, approachStart, glideY, phaseAt, phaseCue, phaseName, phasePlan, slopeLights, touchdownZone, type PhaseId } from './phases';
 
 export const W = 960;
 export const H = 540;
@@ -33,6 +35,9 @@ export const RING_STYLE: Record<RingKind, RingStyle> = {
   nav: { name: 'Navigation ring', color: '#12a594', dash: [8, 5], glyph: 'chevron', blurb: 'A waypoint on your route: cross it on the planned track.' },
   special: { name: 'Special ring', color: '#e0457b', dash: [10, 4, 2, 4], glyph: 'diamond', blurb: 'A feature ring for advanced missions: a large bonus.' },
 };
+/** A ring kind's name and explanation in the current language (RING_STYLE keeps the English text). */
+export const ringName = (k: RingKind): string => tr(`flight.ring.${k}.name`);
+export const ringBlurb = (k: RingKind): string => tr(`flight.ring.${k}.blurb`);
 export interface Gate { x: number; y: number; r: number; state: 'open' | 'hit' | 'missed'; kind: RingKind; /** Bonus points for flying through it. */ value: number }
 export interface Obstacle { x: number; y: number; r: number; type: ObstacleType; phase: number; h: number }
 /**
@@ -52,6 +57,10 @@ export const BOOSTERS: Record<BoosterKind, BoosterInfo> = {
   xp: { name: 'Bonus XP token', short: 'XP', color: '#7a5af5', duration: 0, cooldown: 0, blurb: 'Collected instantly: a small bonus of XP when you complete the mission.' },
   recovery: { name: 'Recovery', short: '+', color: '#3aa655', duration: 0, cooldown: 20, blurb: 'Brings back one contact light after a minor mistake.' },
 };
+/** A booster's name, glyph and explanation in the current language (BOOSTERS keeps the English text). */
+export const boosterName = (k: BoosterKind): string => tr(`flight.booster.${k}.name`);
+export const boosterShort = (k: BoosterKind): string => tr(`flight.booster.${k}.short`);
+export const boosterBlurb = (k: BoosterKind): string => tr(`flight.booster.${k}.blurb`);
 export interface Pickup { x: number; y: number; kind: BoosterKind; taken: boolean }
 export interface Level { gates: Gate[]; obstacles: Obstacle[]; pickups: Pickup[]; runwayStart: number; runwayEnd: number }
 export const MAX_ACTIVE = 2;
@@ -404,7 +413,7 @@ export function createGame(canvas: HTMLCanvasElement, def: MissionDef, ac: GameA
     phase = p;
     if (phasesFlown[phasesFlown.length - 1] !== p) phasesFlown.push(p);
     cb.onPhase?.(p);
-    if (p !== 'cruise' && p !== 'complete' && p !== 'takeoff') say(PHASES[p].cue);
+    if (p !== 'cruise' && p !== 'complete' && p !== 'takeoff') say(phaseCue(p));
   }
   const messages = [...(def.messages ?? [])].sort((a, b) => a.at - b.at);
   const clouds = Array.from({ length: 9 }, (_, i) => ({ x: (i * 173 + def.seed * 37) % 1500, y: 50 + ((i * 97 + def.seed * 13) % 190), s: 0.6 + ((i * 31) % 10) / 12 }));
@@ -420,7 +429,7 @@ export function createGame(canvas: HTMLCanvasElement, def: MissionDef, ac: GameA
     let changed = false;
     for (let i = active.length - 1; i >= 0; i--) {
       active[i].left -= dt;
-      if (active[i].left <= 0) { const k = active[i].kind; active.splice(i, 1); cooldown[k] = BOOSTERS[k].cooldown; changed = true; say(BOOSTERS[k].name + ' has run out.'); }
+      if (active[i].left <= 0) { const k = active[i].kind; active.splice(i, 1); cooldown[k] = BOOSTERS[k].cooldown; changed = true; say(tr('flight.msg.boosterOut', { name: boosterName(k) })); }
     }
     for (const k of Object.keys(cooldown) as BoosterKind[]) { cooldown[k]! -= dt; if (cooldown[k]! <= 0) { delete cooldown[k]; changed = true; } }
     emitAcc += dt;
@@ -430,14 +439,14 @@ export function createGame(canvas: HTMLCanvasElement, def: MissionDef, ac: GameA
     if (state !== 'run' && state !== 'rollout') return false;
     const kind = held[i];
     if (!kind) return false;
-    if (active.length >= MAX_ACTIVE) { say('Two boosters at a time is the limit. Wait for one to run out.'); return false; }
-    if (isActive(kind) || cooldown[kind]) { say(BOOSTERS[kind].name + ' is not ready yet.'); return false; }
-    if (kind === 'recovery' && strikes === 0) { say('There is no contact light to bring back.'); return false; }
+    if (active.length >= MAX_ACTIVE) { say(tr('flight.msg.boosterLimit')); return false; }
+    if (isActive(kind) || cooldown[kind]) { say(tr('flight.msg.boosterNotReady', { name: boosterName(kind) })); return false; }
+    if (kind === 'recovery' && strikes === 0) { say(tr('flight.msg.noLight')); return false; }
     held.splice(i, 1);
     used[kind] = (used[kind] ?? 0) + 1;
     audio.sfx('unlock');
-    if (kind === 'recovery') { strikes--; cleanFor = 0; flash = 0.25; cooldown.recovery = BOOSTERS.recovery.cooldown; say('Recovery: a contact light is back. (Arcade booster.)'); }
-    else { active.push({ kind, left: BOOSTERS[kind].duration, total: BOOSTERS[kind].duration }); say(BOOSTERS[kind].name + ' is on. (Arcade booster, not a real aircraft system.)'); }
+    if (kind === 'recovery') { strikes--; cleanFor = 0; flash = 0.25; cooldown.recovery = BOOSTERS.recovery.cooldown; say(tr('flight.msg.recovery')); }
+    else { active.push({ kind, left: BOOSTERS[kind].duration, total: BOOSTERS[kind].duration }); say(tr('flight.msg.boosterOn', { name: boosterName(kind) })); }
     emitBoosters();
     return true;
   }
@@ -473,7 +482,7 @@ export function createGame(canvas: HTMLCanvasElement, def: MissionDef, ac: GameA
     // (50 percent in assisted mode). Flying straight and level through a route that bends cannot reach that.
     const hitRings = level.gates.filter((g) => g.state === 'hit').length;
     const need = needRings(level.gates.length, opts.assisted);
-    if (success && hitRings < need) { success = false; reason = `Only ${hitRings} of ${level.gates.length} rings collected. You need at least ${need} to complete this flight. Plan each climb and descent a little earlier.`; }
+    if (success && hitRings < need) { success = false; reason = tr('flight.fail.rings', { hit: hitRings, total: level.gates.length, need }); }
     audio.engineStop();
     const stats: MissionStats = {
       success, reason, time: t, checkpoints: level.gates.filter((g) => g.state === 'hit').length, total: level.gates.length, hits,
@@ -511,7 +520,7 @@ export function createGame(canvas: HTMLCanvasElement, def: MissionDef, ac: GameA
     for (const g of level.gates) if (g.x > back && g.state === 'missed') g.state = 'open';
     apAll = 0; apStable = 0; fade = 1; invuln = Math.max(invuln, 1);
     audio.sfx('unlock');
-    say(`Going around${wasStable < 0.6 ? ' — a good call from an unstable approach' : ''}. You are positioned for another approach: follow the slope lights and keep the speed down.`);
+    say(tr(wasStable < 0.6 ? 'flight.msg.goAroundUnstable' : 'flight.msg.goAround'));
     trackPhase();
     return true;
   }
@@ -521,13 +530,13 @@ export function createGame(canvas: HTMLCanvasElement, def: MissionDef, ac: GameA
     // The shield soaks up one minor contact (balloons, birds, towers). Storms, the ground and the runway are never minor.
     if (minor && isActive('shield')) {
       active.splice(active.findIndex((a) => a.kind === 'shield'), 1); cooldown.shield = BOOSTERS.shield.cooldown; absorbed++;
-      invuln = 1; flash = 0.2; audio.sfx('ok'); say('Shield absorbed the contact. (Arcade booster.)'); emitBoosters();
+      invuln = 1; flash = 0.2; audio.sfx('ok'); say(tr('flight.msg.shieldAbsorbed')); emitBoosters();
       return;
     }
     hits++; strikes++; cleanFor = 0; invuln = 1.6; flash = 0.35;
     audio.sfx('hit');
     say(text);
-    if (!opts.assisted && strikes >= 3) end(false, 'The aircraft took too much damage. Give obstacles more room and try again.');
+    if (!opts.assisted && strikes >= 3) end(false, tr('flight.fail.damage'));
   }
 
   function update(rawDt: number) {
@@ -535,7 +544,7 @@ export function createGame(canvas: HTMLCanvasElement, def: MissionDef, ac: GameA
     tickBoosters(rawDt);
     t += dt;
     invuln = Math.max(0, invuln - dt);
-    if (strikes > 0 && (cleanFor += dt) >= 30) { strikes--; cleanFor = 0; say('Contact light restored after 30 seconds of clean flying.'); }
+    if (strikes > 0 && (cleanFor += dt) >= 30) { strikes--; cleanFor = 0; say(tr('flight.msg.lightRestored')); }
     flash = Math.max(0, flash - dt); fade = Math.max(0, fade - dt * 1.6);
     const up = keys.has('ArrowUp') || keys.has('w') || keys.has('W');
     const down = keys.has('ArrowDown') || keys.has('s') || keys.has('S');
@@ -574,9 +583,9 @@ export function createGame(canvas: HTMLCanvasElement, def: MissionDef, ac: GameA
       kt += (thr * (ac.minKt + range * 0.8) - kt) * accel * dt;
       y = GROUND - 14;
       worldX += pxSpeed() * dt;
-      if (kt >= vr && (inY < -0.2 || opts.assisted)) { onGround = false; vy = -130; airborneAt = wx; trackPhase(); say('Airborne. Climb away gently.'); }
-      else if (kt >= vr && stallWarned === 0) { stallWarned = 1; say('Rotate speed reached — pull up now.'); }
-      if (wx > TAKEOFF_RUNWAY + 150) end(false, 'You ran out of runway. Add full thrust early and rotate at the rotate speed.');
+      if (kt >= vr && (inY < -0.2 || opts.assisted)) { onGround = false; vy = -130; airborneAt = wx; trackPhase(); say(tr('flight.msg.airborne')); }
+      else if (kt >= vr && stallWarned === 0) { stallWarned = 1; say(tr('flight.msg.rotate')); }
+      if (wx > TAKEOFF_RUNWAY + 150) end(false, tr('flight.fail.runway'));
       audio.engineSet(thr);
       return;
     }
@@ -589,13 +598,13 @@ export function createGame(canvas: HTMLCanvasElement, def: MissionDef, ac: GameA
       // Turbulence: smooth, irregular vertical bumps (two mixed waves). Half as strong in assisted mode.
       const bump = Math.sin(t * 2.3 + def.seed) * 0.6 + Math.sin(t * 5.7 + def.seed * 2) * 0.4;
       vy += WX.turbulence * bump * 380 * (opts.assisted ? 0.5 : 1) * dt;
-      if (!turbSaid && t > 2) { turbSaid = true; say('Turbulence. Keep the wings level and make small, smooth corrections. Do not chase every bump.'); }
+      if (!turbSaid && t > 2) { turbSaid = true; say(tr('flight.msg.turbulence')); }
     }
     if (keys.has(' ')) vy -= vy * 6 * dt;
     if (autoland) vy += (65 - vy) * 3 * dt;
     if (def.energy) {
       kt += ((ac.minKt + range * 0.35 - kt) * 0.15 + vy * 0.085) * dt;
-      if (kt < ac.minKt + range * 0.06) { vy += 300 * dt; if (t - stallWarned > 4) { stallWarned = t; say('Airspeed low — lower the nose to regain speed.'); audio.sfx('bad'); } }
+      if (kt < ac.minKt + range * 0.06) { vy += 300 * dt; if (t - stallWarned > 4) { stallWarned = t; say(tr('flight.msg.lowSpeed')); audio.sfx('bad'); } }
     } else {
       kt += ((ac.minKt + range * thr - kt) * 0.9 + vy * 0.03) * dt;
     }
@@ -615,26 +624,26 @@ export function createGame(canvas: HTMLCanvasElement, def: MissionDef, ac: GameA
       const err = Math.abs(lat - planned(worldX + PLANE_X));
       latAll += dt; if (err <= L.tol) latIn += dt;
       errSum += err * dt; maxOff = Math.max(maxOff, err);
-      if (Math.abs(lat) > 105) hit('You left the route corridor. Hold a heading correction against the wind and re-centre earlier.');
+      if (Math.abs(lat) > 105) hit(tr('flight.msg.leftCorridor'));
       if (TOR) {
         const dx = TOR.x - wx; const d = Math.abs(lat - TOR.lat);
-        if (!torWarned && dx < 2600) { torWarned = true; say(`TORNADO WARNING: a funnel ahead, ${TOR.lat > 0 ? 'right' : 'left'} of track (red on the track panel). Follow the diversion route and stay well clear.`); audio.sfx('bad'); }
+        if (!torWarned && dx < 2600) { torWarned = true; say(tr(TOR.lat > 0 ? 'flight.msg.tornadoRight' : 'flight.msg.tornadoLeft')); audio.sfx('bad'); }
         // Inflow: near the funnel the air is drawn towards it (arcade effect), so the correction has to be held.
         if (Math.abs(dx) < 900) lat += Math.sign(TOR.lat - lat) * 10 * (1 - Math.abs(dx) / 900) * (opts.assisted ? 0.5 : 1) * dt;
         if (Math.abs(dx) < 260) torMin = Math.min(torMin, d);
-        if (Math.abs(dx) < 700 && d < TOR.radius * 1.8 && t - tooCloseT > 4) { tooCloseT = t; say('Too close to the tornado. Turn away now.'); audio.sfx('bad'); }
+        if (Math.abs(dx) < 700 && d < TOR.radius * 1.8 && t - tooCloseT > 4) { tooCloseT = t; say(tr('flight.msg.tooClose')); audio.sfx('bad'); }
         if (Math.abs(dx) < 120 && d < TOR.radius) {
-          if (opts.assisted) { hit('Inside the tornado danger area. Assisted mode pushed you clear: divert earlier.'); lat += Math.sign(lat - TOR.lat || 1) * 30; }
-          else return end(false, 'You flew into the tornado danger area. In real flying, recognise the warning early and divert far away from severe storms and tornadoes.');
+          if (opts.assisted) { hit(tr('flight.msg.tornadoAssisted')); lat += Math.sign(lat - TOR.lat || 1) * 30; }
+          else return end(false, tr('flight.fail.tornado'));
         }
       }
     }
     if (def.goAround) {
       const wxa = worldX + PLANE_X;
-      if (gaState === 'idle' && wxa >= level.runwayStart - def.goAround.at) { gaState = 'active'; gaAt = t; gaY = y; say('Runway occupied. GO AROUND: add power and climb away now.'); audio.sfx('bad'); }
+      if (gaState === 'idle' && wxa >= level.runwayStart - def.goAround.at) { gaState = 'active'; gaAt = t; gaY = y; say(tr('flight.msg.runwayOccupied')); audio.sfx('bad'); }
       else if (gaState === 'active') {
-        if (!gaClimbed && y <= Math.min(GROUND - 110, gaY - 60)) { gaClimbed = true; gaClimbT = t - gaAt; say(gaClimbT <= 7 ? 'Positive climb. Go-around flown correctly.' : 'You are climbing, but a go-around has to start sooner.'); }
-        if (wxa >= level.runwayStart && wxa <= level.runwayEnd && y > GROUND - 70) hit('Too low over an occupied runway.');
+        if (!gaClimbed && y <= Math.min(GROUND - 110, gaY - 60)) { gaClimbed = true; gaClimbT = t - gaAt; say(tr(gaClimbT <= 7 ? 'flight.msg.gaGood' : 'flight.msg.gaLate')); }
+        if (wxa >= level.runwayStart && wxa <= level.runwayEnd && y > GROUND - 70) hit(tr('flight.msg.lowOverRunway'));
       }
     }
     if (WX?.lightning) {
@@ -655,8 +664,8 @@ export function createGame(canvas: HTMLCanvasElement, def: MissionDef, ac: GameA
 
     if (def.fuel) {
       fuel -= (dt * (0.2 + 1.3 * thr * thr)) / ((0.8 * def.length) / 250);
-      if (fuel <= 0) return end(false, 'Fuel exhausted. Cruise at a moderate power setting to keep a reserve.');
-      if (fuel < 0.2 && t - stallWarned > 6) { stallWarned = t; say('Low fuel. Reduce power.'); }
+      if (fuel <= 0) return end(false, tr('flight.fail.fuel'));
+      if (fuel < 0.2 && t - stallWarned > 6) { stallWarned = t; say(tr('flight.msg.lowFuel')); }
     }
     if (def.speedBand && wx > level.gates[0]?.x - 400 && wx < level.runwayStart - 200) {
       bandAll += dt;
@@ -668,25 +677,25 @@ export function createGame(canvas: HTMLCanvasElement, def: MissionDef, ac: GameA
         const wp = def.lateral?.waypoints?.[level.gates.indexOf(g)];
         const sideOk = !wp || Math.abs(lat - wp.lat) <= def.lateral!.tol;
         if (Math.abs(y - g.y) <= ringR(g) && sideOk) ringHit(g, level.gates.indexOf(g));
-        else { g.state = 'missed'; if (wp && !sideOk) say(`Waypoint ${wp.name} missed: you were off the planned track. Turn earlier and hold the heading.`); }
+        else { g.state = 'missed'; if (wp && !sideOk) say(tr('flight.msg.waypointMissed', { name: wp.name })); }
       }
     }
     for (const pk of level.pickups) {
       if (pk.taken) continue;
       const grab = isActive('magnet') ? 1.6 : 1;
       if (Math.abs(pk.x - wx) < 30 * grab && Math.abs(pk.y - y) < 36 * grab) {
-        if (pk.kind === 'xp') { pk.taken = true; xpTokens++; collected++; audio.sfx('ok'); say('Bonus XP token collected.'); emitBoosters(); }
-        else if (held.length < MAX_HELD) { pk.taken = true; held.push(pk.kind); collected++; audio.sfx('ok'); say(BOOSTERS[pk.kind].name + ' collected. Tap it to use it.'); emitBoosters(); }
-        else if (wx - pk.x < 4) say('Booster slots are full. Use one first.');
+        if (pk.kind === 'xp') { pk.taken = true; xpTokens++; collected++; audio.sfx('ok'); say(tr('flight.msg.xpToken')); emitBoosters(); }
+        else if (held.length < MAX_HELD) { pk.taken = true; held.push(pk.kind); collected++; audio.sfx('ok'); say(tr('flight.msg.boosterCollected', { name: boosterName(pk.kind) })); emitBoosters(); }
+        else if (wx - pk.x < 4) say(tr('flight.msg.slotsFull'));
       }
     }
     for (const o of level.obstacles) {
       const oy = obstacleY(o);
       const dx = Math.abs(o.x - wx);
-      if (o.type === 'tower') { if (dx < 26 && y > oy - 8) hit('Obstacle strike. Keep well above towers.', true); }
+      if (o.type === 'tower') { if (dx < 26 && y > oy - 8) hit(tr('flight.msg.tower'), true); }
       else if (dx < o.r + 18 && Math.abs(oy - y) < o.r + 10) {
         if (o.type === 'storm' && invuln <= 0) stormHits++;
-        hit(o.type === 'storm' ? 'You entered a storm cell. Avoid them by a wide margin.' : o.type === 'birds' ? 'Bird strike. Look ahead and plan around flocks.' : 'Obstacle contact. Give it more room.', o.type !== 'storm');
+        hit(tr(o.type === 'storm' ? 'flight.msg.storm' : o.type === 'birds' ? 'flight.msg.birds' : 'flight.msg.obstacle'), o.type !== 'storm');
       }
     }
 
@@ -694,31 +703,31 @@ export function createGame(canvas: HTMLCanvasElement, def: MissionDef, ac: GameA
     if (y >= gy - 14) {
       const onRunway = def.landing && wx >= level.runwayStart && wx <= level.runwayEnd;
       if (onRunway) {
-        if (gaState === 'active') { gaLanded = true; return end(false, 'You landed on an occupied runway. When the runway is blocked, add power and climb away: that is a go-around.'); }
+        if (gaState === 'active') { gaLanded = true; return end(false, tr('flight.fail.landedOccupied')); }
         const sink = vy + wind;
         landing = sink < 75 ? 'smooth' : sink < 135 ? 'firm' : 'hard';
         if (kt > landMax && landing === 'smooth') landing = 'firm';
-        let lateralNote = '';
+        const notes: string[] = [];
         if (def.lateral?.runwayHalf !== undefined) {
           touchOff = Math.abs(lat); const half = def.lateral.runwayHalf;
-          if (touchOff > half) { landing = 'hard'; lateralNote = ' You touched down off the runway centreline: keep the heading correction until the flare and line up earlier.'; }
-          else if (touchOff > half * 0.6) { if (landing === 'smooth') landing = 'firm'; lateralNote = ' You were drifting off the centreline at touchdown.'; }
-          else lateralNote = ' Centreline touchdown.';
+          if (touchOff > half) { landing = 'hard'; notes.push(tr('flight.msg.offCentre')); }
+          else if (touchOff > half * 0.6) { if (landing === 'smooth') landing = 'firm'; notes.push(tr('flight.msg.drifting')); }
+          else notes.push(tr('flight.msg.centreline'));
         }
         if (landing === 'hard') { hits++; audio.sfx('hit'); }
         tdZone = touchdownZone(def, wx);
-        if (tdZone === 'long') lateralNote += ' You touched down long: aim for the first third of the runway.';
+        if (tdZone === 'long') notes.push(tr('flight.msg.long'));
         smoke.push({ x: wx, t0: t, k: landing === 'smooth' ? 0.6 : landing === 'firm' ? 1 : 1.4 });
-        say((landing === 'smooth' ? 'Smooth touchdown. Well done.' : landing === 'firm' ? 'Firm touchdown. Reduce your descent rate and speed a little earlier.' : 'Hard landing. Flare earlier and descend more gently.') + lateralNote);
+        say([tr(landing === 'smooth' ? 'flight.msg.smooth' : landing === 'firm' ? 'flight.msg.firm' : 'flight.msg.hard'), ...notes].join(' '));
         y = gy - 14; vy = 0; state = 'rollout';
-      } else if (opts.assisted) { y = gy - 16; vy = -170; hit('Too low — assisted mode lifted you clear of the ground.'); }
-      else return end(false, def.terrain ? 'Ground contact. Keep a safe margin above terrain.' : 'Ground contact. Hold your altitude until the runway.');
+      } else if (opts.assisted) { y = gy - 16; vy = -170; hit(tr('flight.msg.assistedLow')); }
+      else return end(false, tr(def.terrain ? 'flight.fail.terrain' : 'flight.fail.ground'));
     }
 
     if (def.landing) {
       if (wx > level.runwayEnd + 40) {
-        if (def.goAround) { if (gaState === 'active' && gaClimbed) end(true); else end(false, 'You flew over the runway without climbing away. In a go-around, add power and climb straight away.'); }
-        else end(false, 'You flew past the runway. In real flying this is a go-around — set up a gentler descent and try again.');
+        if (def.goAround) { if (gaState === 'active' && gaClimbed) end(true); else end(false, tr('flight.fail.noClimb')); }
+        else end(false, tr('flight.fail.pastRunway'));
       }
     }
     else if (wx >= def.length) end(true);
@@ -737,9 +746,27 @@ export function createGame(canvas: HTMLCanvasElement, def: MissionDef, ac: GameA
   function panel(x: number, yy: number, w: number, h: number) {
     ctx.fillStyle = 'rgba(11,37,69,0.78)'; ctx.beginPath(); ctx.roundRect(x, yy, w, h, 10); ctx.fill();
   }
-  function label(text: string, x: number, yy: number, size = 13, color = '#ffffff', align: CanvasTextAlign = 'left', weight = 600) {
-    ctx.font = `${weight} ${size}px "Segoe UI", system-ui, sans-serif`; ctx.fillStyle = color; ctx.textAlign = align; ctx.fillText(text, x, yy);
+  const font = (size: number, weight: number) => `${weight} ${size}px "Segoe UI", system-ui, sans-serif`;
+  /** Width of a text at a label size, or 0 when the context cannot measure (headless tests). */
+  function measure(text: string, size: number, weight = 600): number {
+    ctx.font = font(size, weight);
+    const w = (ctx.measureText?.(text) as TextMetrics | undefined)?.width;
+    return typeof w === 'number' && Number.isFinite(w) ? w : 0;
   }
+  /**
+   * A HUD text. With maxW the text is kept inside its box whatever the language: it is drawn smaller (down to 70 percent)
+   * when it is too wide, and as a last resort condensed to the width.
+   */
+  function label(text: string, x: number, yy: number, size = 13, color = '#ffffff', align: CanvasTextAlign = 'left', weight = 600, maxW?: number) {
+    ctx.font = font(size, weight); ctx.fillStyle = color; ctx.textAlign = align;
+    if (maxW === undefined) { ctx.fillText(text, x, yy); return; }
+    const box = Math.max(1, maxW);
+    const w = measure(text, size, weight);
+    if (w > box) ctx.font = font(Math.max(size * 0.7, (size * box) / w), weight);
+    ctx.fillText(text, x, yy, box);
+  }
+  const upper = (s: string) => s.toLocaleUpperCase();
+  const unit = (n: number, u: string) => `${fmtNum(n)} ${lzUnit(u)}`;
 
   /**
    * A ring: soft cloud puffs around a coloured boundary. Drawn in two halves, the far half behind the aircraft and the
@@ -797,7 +824,7 @@ export function createGame(canvas: HTMLCanvasElement, def: MissionDef, ac: GameA
       ctx.save();
       ctx.fillStyle = 'rgba(11,37,69,0.55)'; ctx.beginPath(); ctx.arc(sx, pk.y, 24 + pulse, 0, 6.2832); ctx.fill();
       ctx.fillStyle = b.color; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(sx, pk.y, 19 + pulse * 0.5, 0, 6.2832); ctx.fill(); ctx.stroke();
-      label(b.short, sx, pk.y + 6, pk.kind === 'xp' ? 13 : 16, '#ffffff', 'center', 800);
+      label(boosterShort(pk.kind), sx, pk.y + 6, pk.kind === 'xp' ? 13 : 16, '#ffffff', 'center', 800);
       ctx.restore();
     }
   }
@@ -807,7 +834,7 @@ export function createGame(canvas: HTMLCanvasElement, def: MissionDef, ac: GameA
     if (isActive('shield')) { ctx.save(); ctx.strokeStyle = 'rgba(43,179,217,0.9)'; ctx.fillStyle = 'rgba(43,179,217,0.18)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(px, y, 46, 30, 0, 0, 6.2832); ctx.fill(); ctx.stroke(); ctx.restore(); }
     if (isActive('magnet')) { ctx.save(); ctx.setLineDash([5, 6]); ctx.strokeStyle = 'rgba(224,69,123,0.85)'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(px, y, 54 + (opts.reducedMotion ? 0 : Math.sin(t * 5) * 3), 0, 6.2832); ctx.stroke(); ctx.restore(); }
     if (isActive('speed') && !opts.reducedMotion) { ctx.save(); ctx.strokeStyle = 'rgba(245,130,32,0.8)'; ctx.lineWidth = 3; for (let k = 0; k < 6; k++) { const yy = y - 20 + k * 8; const len = 30 + ((k * 17 + t * 300) % 40); ctx.beginPath(); ctx.moveTo(px - 36, yy); ctx.lineTo(px - 36 - len, yy); ctx.stroke(); } ctx.restore(); }
-    if (isActive('multiplier')) label('x2', px + 4, y - 36, 16, '#f2b705', 'center', 800);
+    if (isActive('multiplier')) label(boosterShort('multiplier'), px + 4, y - 36, 16, '#f2b705', 'center', 800);
     if (isActive('assist')) {
       const next = level.gates.find((q) => q.x > worldX + PLANE_X + 20 && q.state === 'open');
       if (next) { ctx.save(); ctx.setLineDash([4, 7]); ctx.strokeStyle = 'rgba(18,165,148,0.95)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(px + 30, y); ctx.lineTo(next.x - cam, next.y); ctx.stroke(); ctx.restore(); }
@@ -873,12 +900,24 @@ export function createGame(canvas: HTMLCanvasElement, def: MissionDef, ac: GameA
     if (plan.length < 2) return;
     panel(x, yy, w, 22);
     const i = plan.indexOf(phase);
-    label(`${i >= 0 ? `${i + 1}/${plan.length}  ` : ''}${PHASES[phase].name.toUpperCase()}`, x + 10, yy + 15, 10, '#ffcf9f', 'left', 800);
-    if (!slopeHud(x + w - 54, yy + 11) && i >= 0 && i < plan.length - 1) label(`NEXT: ${PHASES[plan[i + 1]].name.toUpperCase()}`, x + w - 10, yy + 15, 9, '#9fc3ea', 'right');
+    const lights = slopeHud(x + w - 54, yy + 11);
+    const cur = upper(phaseName(phase));
+    const left = i >= 0 ? tr('flight.hud.step', { i: i + 1, n: plan.length, phase: cur }) : cur;
+    const leftMax = w - 20 - (lights ? 54 : 0);
+    label(left, x + 10, yy + 15, 10, '#ffcf9f', 'left', 800, leftMax);
+    if (!lights && i >= 0 && i < plan.length - 1) {
+      const room = w - 32 - Math.min(measure(left, 10, 800), leftMax);
+      const full = tr('flight.hud.next', { phase: upper(phaseName(plan[i + 1])) });
+      const next = measure(full, 9) <= room ? full : tr('flight.hud.next', { phase: tr(`flight.hud.phaseShort.${plan[i + 1]}`) });
+      if (room > 24) label(next, x + w - 10, yy + 15, 9, '#9fc3ea', 'right', 600, room);
+    }
   }
   function phaseChip(cx: number, cy: number, cwid: number) {
-    label(PHASES[phase].name.toUpperCase(), cx + 8, cy + 17, 10, '#ffcf9f', 'left', 800);
-    slopeHud(cx + cwid - 46, cy + 13);
+    const lights = slopeHud(cx + cwid - 46, cy + 13);
+    const room = cwid - 16 - (lights ? 42 : 0);
+    const full = upper(phaseName(phase));
+    // The full phase name when it fits the chip, otherwise its short form (Russian names are longer).
+    label(measure(full, 10, 800) <= room ? full : tr(`flight.hud.phaseShort.${phase}`), cx + 8, cy + 17, 10, '#ffcf9f', 'left', 800, room);
   }
 
   /** Portrait HUD in screen pixels: one instrument panel, the speed tape, the route bar, then a row of mission chips. */
@@ -892,18 +931,18 @@ export function createGame(canvas: HTMLCanvasElement, def: MissionDef, ac: GameA
     const gatesHit = level.gates.filter((g) => g.state === 'hit').length;
     panel(x0, y0, w, 56);
     const col = w / 4;
-    const cell = (i: number, name: string, value: string, color = '#ffffff') => { label(name, x0 + col * i + 10, y0 + 19, 9, '#9fc3ea'); label(value, x0 + col * i + 10, y0 + 42, 16, color); };
-    cell(0, 'ALTITUDE', `${alt.toLocaleString('en-US')} ft`);
-    cell(1, 'SPEED', `${Math.round(kt)} kt`, def.speedBand ? (inBand ? '#5ee6c8' : '#ffb26b') : '#ffffff');
-    cell(2, 'TIME', `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`);
-    cell(3, 'RINGS', `${gatesHit}/${level.gates.length}`);
+    const cell = (i: number, name: string, value: string, color = '#ffffff') => { label(name, x0 + col * i + 10, y0 + 19, 9, '#9fc3ea', 'left', 600, col - 14); label(value, x0 + col * i + 10, y0 + 42, 16, color, 'left', 600, col - 14); };
+    cell(0, tr('flight.hud.altitude'), unit(alt, 'ft'));
+    cell(1, tr('flight.hud.speed'), unit(Math.round(kt), 'kt'), def.speedBand ? (inBand ? '#5ee6c8' : '#ffb26b') : '#ffffff');
+    cell(2, tr('flight.hud.time'), `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`);
+    cell(3, tr('flight.hud.rings'), `${gatesHit}/${level.gates.length}`);
     // Speed tape with the target band, the rotate mark and the speed marker.
     const y1 = y0 + 60;
     panel(x0, y1, w, 20);
     const tx = (v: number) => x0 + 10 + clamp((v - ac.minKt * 0.6) / (ac.maxKt * 1.05 - ac.minKt * 0.6), 0, 1) * (w - 20);
     ctx.fillStyle = 'rgba(255,255,255,0.18)'; ctx.fillRect(x0 + 10, y1 + 8, w - 20, 4);
     if (def.speedBand) { ctx.fillStyle = '#12a594'; ctx.fillRect(tx(def.speedBand.min), y1 + 6, tx(def.speedBand.max) - tx(def.speedBand.min), 8); }
-    if (def.takeoff && onGround) { ctx.fillStyle = '#f58220'; ctx.fillRect(tx(vr) - 1, y1 + 3, 3, 14); label('ROTATE', tx(vr) + 6, y1 + 14, 9, '#ffcf9f'); }
+    if (def.takeoff && onGround) { ctx.fillStyle = '#f58220'; ctx.fillRect(tx(vr) - 1, y1 + 3, 3, 14); label(tr('flight.hud.rotate'), tx(vr) + 6, y1 + 14, 9, '#ffcf9f', 'left', 600, x0 + w - 6 - (tx(vr) + 6)); }
     ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.moveTo(tx(kt), y1 + 4); ctx.lineTo(tx(kt) - 5, y1 + 16); ctx.lineTo(tx(kt) + 5, y1 + 16); ctx.closePath(); ctx.fill();
     // Route progress and the three contact lights.
     const y2 = y1 + 28;
@@ -916,13 +955,19 @@ export function createGame(canvas: HTMLCanvasElement, def: MissionDef, ac: GameA
     if (def.lateral) trackPanel(x0, y2 + 14, w, TRACK_PANEL - 6);
     const chip = (draw: (cx: number, cy: number) => void) => { const cx = x0 + (ci % 3) * (cwid + 6); const cy = chipTop + Math.floor(ci / 3) * 30; panel(cx, cy, cwid, 26); draw(cx, cy); ci++; };
     chip((cx, cy) => { phaseChip(cx, cy, cwid); });
-    if (def.fuel) chip((cx, cy) => { label('FUEL', cx + 8, cy + 17, 10, '#9fc3ea'); ctx.fillStyle = 'rgba(255,255,255,0.2)'; ctx.fillRect(cx + 42, cy + 10, cwid - 52, 7); ctx.fillStyle = fuel < 0.2 ? '#ff6b5e' : '#5ee6c8'; ctx.fillRect(cx + 42, cy + 10, (cwid - 52) * clamp(fuel, 0, 1), 7); });
-    if (def.showPressure) chip((cx, cy) => { label(`${Math.round(isaPressure(alt))} hPa`, cx + cwid / 2, cy + 17, 12, '#ffffff', 'center'); });
-    if (def.wind) chip((cx, cy) => { const wd = def.wind!.vy + Math.sin(t * 1.3) * def.wind!.gust; label(`WIND ${wd > 0 ? '▼' : '▲'} ${Math.abs(Math.round(wd / 4))} kt`, cx + cwid / 2, cy + 17, 11, '#ffffff', 'center'); });
-    if (def.energy) chip((cx, cy) => { label('IDLE: PITCH FOR SPEED', cx + cwid / 2, cy + 17, 8, '#ffcf9f', 'center'); });
+    if (def.fuel) chip((cx, cy) => {
+      const most = cwid * 0.45; const full = tr('flight.hud.fuel');
+      const word = measure(full, 10) <= most ? full : tr('flight.hud.fuelShort');
+      const lw = Math.min(measure(word, 10), most); const bx = cx + 8 + (lw || 26) + 8; const bw = Math.max(8, cx + cwid - 10 - bx);
+      label(word, cx + 8, cy + 17, 10, '#9fc3ea', 'left', 600, most);
+      ctx.fillStyle = 'rgba(255,255,255,0.2)'; ctx.fillRect(bx, cy + 10, bw, 7); ctx.fillStyle = fuel < 0.2 ? '#ff6b5e' : '#5ee6c8'; ctx.fillRect(bx, cy + 10, bw * clamp(fuel, 0, 1), 7);
+    });
+    if (def.showPressure) chip((cx, cy) => { label(`${Math.round(isaPressure(alt))} ${lzUnit('hPa')}`, cx + cwid / 2, cy + 17, 12, '#ffffff', 'center', 600, cwid - 10); });
+    if (def.wind) chip((cx, cy) => { const wd = def.wind!.vy + Math.sin(t * 1.3) * def.wind!.gust; label(tr('flight.hud.windChip', { arrow: wd > 0 ? '▼' : '▲', value: unit(Math.abs(Math.round(wd / 4)), 'kt') }), cx + cwid / 2, cy + 17, 11, '#ffffff', 'center', 600, cwid - 10); });
+    if (def.energy) chip((cx, cy) => { label(tr('flight.hud.idleShort'), cx + cwid / 2, cy + 17, 8, '#ffcf9f', 'center', 600, cwid - 8); });
     // The educational approximation notice stays on screen, at the foot of the play window.
     ctx.setTransform(dpr * view.s, 0, 0, dpr * view.s, 0, dpr * view.s * view.oy);
-    label(def.style === 'Arcade' ? 'Simplified arcade flight model' : 'Simplified educational simulation', view.VW - 10, Y1 - 6, 9, 'rgba(11,37,69,0.75)', 'right');
+    label(tr(def.style === 'Arcade' ? 'flight.hud.arcadeModel' : 'flight.hud.eduModel'), view.VW - 10, Y1 - 6, 9, 'rgba(11,37,69,0.75)', 'right', 600, view.VW - 20);
   }
 
   /** The track panel: where the aircraft is across the planned track, the corridor that counts as on track, the wind and the heading correction. */
@@ -930,9 +975,13 @@ export function createGame(canvas: HTMLCanvasElement, def: MissionDef, ac: GameA
     const L = def.lateral!;
     panel(x, yy, w, h);
     const cx = x + w / 2; const sc = (w - 24) / 220; const by = yy + h - 14;
-    label(L.waypoints ? 'ROUTE' : def.landing ? 'CENTRELINE' : 'TRACK', x + 8, yy + 13, 9, '#9fc3ea');
+    const name = tr(L.waypoints ? 'flight.hud.route' : def.landing ? 'flight.hud.centreline' : 'flight.hud.track');
+    const nw = Math.min(measure(name, 9), w * 0.4);
+    label(name, x + 8, yy + 13, 9, '#9fc3ea', 'left', 600, w * 0.4);
     const wnd = (L.wind + L.gust * Math.sin(t * 1.7 + 0.8)) * (opts.assisted ? 0.5 : 1) * clamp(t / 6, 0, 1);
-    label(`${Math.abs(wnd) < 0.5 ? 'NO SIDE WIND' : `WIND ${wnd > 0 ? '→' : '←'} ${Math.abs(Math.round(wnd))} kt`}  HDG ${Math.abs(hdg) < 0.05 ? '·' : hdg < 0 ? '◀' : '▶'} ${Math.round(Math.abs(hdg) * 12)}°`, x + w - 8, yy + 13, 9, '#ffffff', 'right');
+    const windText = Math.abs(wnd) < 0.5 ? tr('flight.hud.noSideWind') : tr('flight.hud.sideWind', { arrow: wnd > 0 ? '→' : '←', value: unit(Math.abs(Math.round(wnd)), 'kt') });
+    const hdgText = tr('flight.hud.hdg', { arrow: Math.abs(hdg) < 0.05 ? '·' : hdg < 0 ? '◀' : '▶', deg: Math.round(Math.abs(hdg) * 12) });
+    label(`${windText}  ${hdgText}`, x + w - 8, yy + 13, 9, '#ffffff', 'right', 600, w - 26 - nw);
     ctx.fillStyle = 'rgba(255,255,255,0.14)'; ctx.fillRect(x + 12, by - 3, w - 24, 6);
     const tgt = planned(worldX + PLANE_X);
     ctx.fillStyle = 'rgba(18,165,148,0.6)'; ctx.fillRect(cx + (tgt - L.tol) * sc, by - 6, 2 * L.tol * sc, 12);
@@ -1010,7 +1059,8 @@ export function createGame(canvas: HTMLCanvasElement, def: MissionDef, ac: GameA
       if (sx > -320 && sx < VW + 320) {
         const near = clamp(1 - Math.abs(lat - TOR.lat) / 140, 0, 1);
         drawTornado(ctx, sx, GROUND, CEIL - 10, t, near, opts.reducedMotion);
-        panel(sx - 74, GROUND - 58, 148, 22); label('TORNADO · STAY CLEAR', sx, GROUND - 42, 11, '#ffb4ad', 'center', 800);
+        const tt = tr('flight.hud.tornado'); const tw = Math.max(148, measure(tt, 11, 800) + 20);
+        panel(sx - tw / 2, GROUND - 58, tw, 22); label(tt, sx, GROUND - 42, 11, '#ffb4ad', 'center', 800);
       }
     }
 
@@ -1042,7 +1092,7 @@ export function createGame(canvas: HTMLCanvasElement, def: MissionDef, ac: GameA
       if (def.goAround && gaState === 'active') {
         const ox = (level.runwayStart + level.runwayEnd) / 2 - cam;
         if (!r3) { ctx.fillStyle = '#d6453d'; ctx.fillRect(ox - 24, GROUND - 14, 48, 14); ctx.fillStyle = '#ffffff'; ctx.fillRect(ox - 14, GROUND - 22, 24, 8); }
-        label('RUNWAY OCCUPIED', ox, GROUND - 32, 12, '#ffffff', 'center', 800);
+        label(tr('flight.hud.runwayOccupied'), ox, GROUND - 32, 12, '#ffffff', 'center', 800);
       }
       if (!def.goAround) {
         const guiding = (phase === 'approach' || phase === 'landing') && !onGround && state === 'run';
@@ -1065,7 +1115,7 @@ export function createGame(canvas: HTMLCanvasElement, def: MissionDef, ac: GameA
       if (fx < VW + 40) {
         if (!r3) { ctx.fillStyle = '#22364f'; ctx.fillRect(fx - 3, CEIL, 6, GROUND - CEIL); }
         if (!r3) for (let i = 0; i < 12; i++) { ctx.fillStyle = i % 2 ? '#ffffff' : '#0b2545'; ctx.fillRect(fx + 3, CEIL + i * 14, 34, 14); ctx.fillStyle = i % 2 ? '#0b2545' : '#ffffff'; ctx.fillRect(fx + 20, CEIL + i * 14, 17, 14); }
-        label('FINISH', fx + 20, CEIL - 8, 13, '#0b2545', 'center', 800);
+        label(tr('flight.hud.finish'), fx + 20, CEIL - 8, 13, '#0b2545', 'center', 800);
       }
     }
 
@@ -1076,7 +1126,7 @@ export function createGame(canvas: HTMLCanvasElement, def: MissionDef, ac: GameA
       if (sx < -60 || sx > VW + 60) continue;
       drawRing(g, sx, gi, r3 ? 'glyph' : 'back');
       const wpn = def.lateral?.waypoints?.[gi]; if (wpn) label(wpn.name, sx, g.y - g.r - 10, 12, '#ffffff', 'center', 800);
-      if (def.showPressure) { const hpa = Math.round(isaPressure((GROUND - g.y - 14) * altScale)); panel(sx - 34, g.y - g.r - 30, 68, 22); label(`${hpa} hPa`, sx, g.y - g.r - 14, 12, '#fff', 'center'); }
+      if (def.showPressure) { const hpa = Math.round(isaPressure((GROUND - g.y - 14) * altScale)); panel(sx - 34, g.y - g.r - 30, 68, 22); label(`${hpa} ${lzUnit('hPa')}`, sx, g.y - g.r - 14, 12, '#fff', 'center', 600, 62); }
     }
 
     // Obstacles
@@ -1162,17 +1212,17 @@ export function createGame(canvas: HTMLCanvasElement, def: MissionDef, ac: GameA
     const alt = Math.max(0, Math.round(((groundY(worldX + PLANE_X) - 14 - y) + terrainHeight(def, worldX + PLANE_X)) * altScale / 10) * 10);
     ctx.save(); ctx.translate(view.safeL, top + view.safeT); ctx.scale(hk, hk);
     panel(14, 12, 318, 62);
-    label('ALTITUDE', 28, 32, 10, '#9fc3ea'); label(`${alt.toLocaleString('en-US')} ft`, 28, 56, 19);
-    label('SPEED', 136, 32, 10, '#9fc3ea');
+    label(tr('flight.hud.altitude'), 28, 32, 10, '#9fc3ea', 'left', 600, 100); label(unit(alt, 'ft'), 28, 56, 19, '#ffffff', 'left', 600, 102);
+    label(tr('flight.hud.speed'), 136, 32, 10, '#9fc3ea', 'left', 600, 94);
     const inBand = !def.speedBand || (kt >= def.speedBand.min && kt <= def.speedBand.max);
-    label(`${Math.round(kt)} kt`, 136, 56, 19, def.speedBand ? (inBand ? '#5ee6c8' : '#ffb26b') : '#fff');
-    label('TIME', 236, 32, 10, '#9fc3ea'); label(`${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`, 236, 56, 19);
+    label(unit(Math.round(kt), 'kt'), 136, 56, 19, def.speedBand ? (inBand ? '#5ee6c8' : '#ffb26b') : '#fff', 'left', 600, 94);
+    label(tr('flight.hud.time'), 236, 32, 10, '#9fc3ea', 'left', 600, 86); label(`${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`, 236, 56, 19, '#ffffff', 'left', 600, 86);
     // Speed tape
     panel(14, 80, 318, 22);
     const tx = (v: number) => 24 + clamp((v - ac.minKt * 0.6) / (ac.maxKt * 1.05 - ac.minKt * 0.6), 0, 1) * 298;
     ctx.fillStyle = 'rgba(255,255,255,0.18)'; ctx.fillRect(24, 89, 298, 4);
     if (def.speedBand) { ctx.fillStyle = '#12a594'; ctx.fillRect(tx(def.speedBand.min), 87, tx(def.speedBand.max) - tx(def.speedBand.min), 8); }
-    if (def.takeoff && onGround) { ctx.fillStyle = '#f58220'; ctx.fillRect(tx(vr) - 1, 84, 3, 14); label('ROTATE', tx(vr) + 6, 96, 9, '#ffcf9f'); }
+    if (def.takeoff && onGround) { ctx.fillStyle = '#f58220'; ctx.fillRect(tx(vr) - 1, 84, 3, 14); label(tr('flight.hud.rotate'), tx(vr) + 6, 96, 9, '#ffcf9f', 'left', 600, 326 - (tx(vr) + 6)); }
     ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.moveTo(tx(kt), 86); ctx.lineTo(tx(kt) - 5, 99); ctx.lineTo(tx(kt) + 5, 99); ctx.closePath(); ctx.fill();
     phaseRow(14, 108, 318);
     ctx.restore();
@@ -1181,14 +1231,21 @@ export function createGame(canvas: HTMLCanvasElement, def: MissionDef, ac: GameA
     const RX = (VW - view.safeR) / hk;
     let ry = stack ? 138 : 12;
     panel(RX - 214, ry, 200, 34);
-    label(`RINGS ${level.gates.filter((g) => g.state === 'hit').length}/${level.gates.length}`, RX - 200, ry + 22, 13);
+    label(tr('flight.hud.ringsCount', { hit: level.gates.filter((g) => g.state === 'hit').length, total: level.gates.length }), RX - 200, ry + 22, 13, '#ffffff', 'left', 600, 112);
     for (let i = 0; i < 3; i++) { ctx.fillStyle = opts.assisted ? '#5ee6c8' : i < 3 - strikes ? '#f58220' : 'rgba(255,255,255,0.22)'; ctx.beginPath(); ctx.arc(RX - 74 + i * 20, ry + 17, 7, 0, 6.3); ctx.fill(); }
     ry += 40;
     if (def.lateral) { trackPanel(RX - 214, ry, 200, 50); ry += 56; }
-    if (def.fuel) { panel(RX - 214, ry, 200, 28); label('FUEL', RX - 200, ry + 19, 11, '#9fc3ea'); ctx.fillStyle = 'rgba(255,255,255,0.2)'; ctx.fillRect(RX - 160, ry + 10, 134, 8); ctx.fillStyle = fuel < 0.2 ? '#ff6b5e' : '#5ee6c8'; ctx.fillRect(RX - 160, ry + 10, 134 * clamp(fuel, 0, 1), 8); ry += 34; }
-    if (def.showPressure) { panel(RX - 214, ry, 200, 28); label('STATIC PRESSURE', RX - 200, ry + 19, 10, '#9fc3ea'); label(`${Math.round(isaPressure(alt))} hPa`, RX - 26, ry + 19, 14, '#fff', 'right'); ry += 34; }
-    if (def.wind) { const wind = def.wind.vy + Math.sin(t * 1.3) * def.wind.gust; panel(RX - 214, ry, 200, 28); label('WIND', RX - 200, ry + 19, 11, '#9fc3ea'); label(`${wind > 0 ? '▼' : '▲'} ${Math.abs(Math.round(wind / 4))} kt`, RX - 26, ry + 19, 14, '#fff', 'right'); ry += 34; }
-    if (def.energy) { panel(RX - 214, ry, 200, 28); label('ENGINE IDLE — PITCH FOR SPEED', RX - 200, ry + 19, 10, '#ffcf9f'); }
+    if (def.fuel) {
+      // The bar starts after the word, so a longer word in another language never runs into it.
+      const word = tr('flight.hud.fuel'); const bx = RX - 200 + (Math.min(measure(word, 11), 80) || 30) + 10;
+      panel(RX - 214, ry, 200, 28); label(word, RX - 200, ry + 19, 11, '#9fc3ea', 'left', 600, 80);
+      ctx.fillStyle = 'rgba(255,255,255,0.2)'; ctx.fillRect(bx, ry + 10, RX - 26 - bx, 8); ctx.fillStyle = fuel < 0.2 ? '#ff6b5e' : '#5ee6c8'; ctx.fillRect(bx, ry + 10, (RX - 26 - bx) * clamp(fuel, 0, 1), 8); ry += 34;
+    }
+    // A name on the left and a value on the right: the name gets the room the value leaves.
+    const row = (name: string, nameSize: number, value: string) => { const vw = measure(value, 14); panel(RX - 214, ry, 200, 28); label(name, RX - 200, ry + 19, nameSize, '#9fc3ea', 'left', 600, 174 - vw - 8); label(value, RX - 26, ry + 19, 14, '#fff', 'right'); ry += 34; };
+    if (def.showPressure) row(tr('flight.hud.staticPressure'), 10, `${Math.round(isaPressure(alt))} ${lzUnit('hPa')}`);
+    if (def.wind) { const wind = def.wind.vy + Math.sin(t * 1.3) * def.wind.gust; row(tr('flight.hud.wind'), 11, `${wind > 0 ? '▼' : '▲'} ${unit(Math.abs(Math.round(wind / 4)), 'kt')}`); }
+    if (def.energy) { panel(RX - 214, ry, 200, 28); label(tr('flight.hud.engineIdle'), RX - 200, ry + 19, 10, '#ffcf9f', 'left', 600, 180); }
     ctx.restore();
 
     // Route progress along the bottom of the play band (above the home indicator when the band fills the screen).
@@ -1196,7 +1253,7 @@ export function createGame(canvas: HTMLCanvasElement, def: MissionDef, ac: GameA
     const barW = VW - 28 - view.safeL - view.safeR;
     ctx.fillStyle = 'rgba(11,37,69,0.5)'; ctx.fillRect(14 + view.safeL, H - 16 - lift, barW, 6);
     ctx.fillStyle = '#f58220'; ctx.fillRect(14 + view.safeL, H - 16 - lift, barW * clamp((worldX + PLANE_X) / def.length, 0, 1), 6);
-    label(def.style === 'Arcade' ? 'Simplified arcade flight model' : 'Simplified educational simulation', VW - 16 - view.safeR, H - 24 - lift, 10, 'rgba(11,37,69,0.75)', 'right');
+    label(tr(def.style === 'Arcade' ? 'flight.hud.arcadeModel' : 'flight.hud.eduModel'), VW - 16 - view.safeR, H - 24 - lift, 10, 'rgba(11,37,69,0.75)', 'right', 600, barW);
   }
 
   function frame(now: number) {
@@ -1249,22 +1306,26 @@ export function createGame(canvas: HTMLCanvasElement, def: MissionDef, ac: GameA
   };
 }
 
-/** Concise post-flight debrief from the virtual instructor. */
+/** Concise post-flight debrief from the virtual instructor, in the current language. */
 export function debrief(def: MissionDef, r: MissionResult): string[] {
   const out: string[] = [];
-  if (!r.success) return [r.reason ?? 'The mission was not completed.', 'Review the briefing, then try again. You can enable Assisted mode in the mission settings.'];
-  out.push(r.checkpoints === r.total ? `All ${r.total} gates collected — accurate flying.` : `You collected ${r.checkpoints} of ${r.total} gates. Look further ahead and start each correction earlier.`);
-  out.push(r.hits === 0 ? 'No obstacle or terrain contact. Good lookout.' : `${r.hits} contact${r.hits === 1 ? '' : 's'}. Leave a wider margin around hazards.`);
-  if (r.bandFraction !== undefined) out.push(`You held the target speed ${Math.round(r.bandFraction * 100)}% of the time.${r.bandFraction < 0.7 ? ' Make smaller power changes and wait for the speed to settle.' : ''}`);
+  const join = (...parts: (string | false | undefined)[]) => parts.filter(Boolean).join(' ');
+  if (!r.success) return [r.reason ?? tr('flight.debrief.notCompleted'), tr('flight.debrief.retry')];
+  out.push(r.checkpoints === r.total ? tr('flight.debrief.allGates', { n: r.total }) : tr('flight.debrief.someGates', { hit: r.checkpoints, total: r.total }));
+  out.push(r.hits === 0 ? tr('flight.debrief.noContact') : tr('flight.debrief.contacts', { n: r.hits }));
+  if (r.bandFraction !== undefined) out.push(join(tr('flight.debrief.band', { pct: fmtPct(Math.round(r.bandFraction * 100) / 100) }), r.bandFraction < 0.7 && tr('flight.debrief.bandTip')));
   if (r.approach) {
     const st = Math.round(r.approach.stability * 100);
-    out.push(`Approach: on the glide path at a safe speed ${st}% of the time.${st < 60 ? ' Settle the descent earlier: two white and two red slope lights, speed in the lower half.' : ''}${r.approach.goArounds ? ` You chose ${r.approach.goArounds === 1 ? 'a go-around' : 'two go-arounds'}: going around from an approach that is not stable is good airmanship.` : ''}`);
+    out.push(join(tr('flight.debrief.approach', { pct: fmtPct(st / 100) }), st < 60 && tr('flight.debrief.approachTip'),
+      !!r.approach.goArounds && tr(r.approach.goArounds === 1 ? 'flight.debrief.goAroundOne' : 'flight.debrief.goAroundTwo')));
   }
-  if (r.landing) out.push((r.landing === 'smooth' ? 'Touchdown: smooth.' : r.landing === 'firm' ? 'Touchdown: firm. Reduce the descent rate before the runway.' : 'Touchdown: hard. Begin the descent earlier and arrive slower.') + (r.touchdownZone === 'long' ? ' It was long: aim for the first third of the runway.' : r.touchdownZone === 'in' ? ' In the touchdown zone.' : ''));
-  if (r.goAround) out.push(r.goAround === 'done' ? 'Go-around started promptly.' : r.goAround === 'late' ? 'Go-around started late: add power and climb as soon as the runway is blocked.' : 'No go-around flown over the blocked runway.');
-  if (r.fuelLeft !== undefined) out.push(`Fuel remaining on arrival: ${Math.round(r.fuelLeft * 100)}%.`);
-  out.push(r.time <= def.parTime ? `Time ${r.time.toFixed(1)} s — inside the target of ${def.parTime} s.` : `Time ${r.time.toFixed(1)} s — target ${def.parTime} s.`);
-  if (r.assisted) out.push('Flown in Assisted mode.');
-  out.push(`Learning outcome: ${def.outcome}`);
+  if (r.landing) out.push(join(tr(r.landing === 'smooth' ? 'flight.debrief.smooth' : r.landing === 'firm' ? 'flight.debrief.firm' : 'flight.debrief.hard'),
+    r.touchdownZone === 'long' ? tr('flight.debrief.long') : r.touchdownZone === 'in' && tr('flight.debrief.inZone')));
+  if (r.goAround) out.push(tr(r.goAround === 'done' ? 'flight.debrief.gaDone' : r.goAround === 'late' ? 'flight.debrief.gaLate' : 'flight.debrief.gaMissed'));
+  if (r.fuelLeft !== undefined) out.push(tr('flight.debrief.fuel', { pct: fmtPct(Math.round(r.fuelLeft * 100) / 100) }));
+  const time = { time: fmtFixed(r.time, 1), par: fmtNum(def.parTime) };
+  out.push(tr(r.time <= def.parTime ? 'flight.debrief.timeIn' : 'flight.debrief.timeOver', time));
+  if (r.assisted) out.push(tr('flight.debrief.assisted'));
+  out.push(tr('flight.debrief.outcome', { text: def.outcome }));
   return out;
 }

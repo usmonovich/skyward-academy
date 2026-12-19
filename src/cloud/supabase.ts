@@ -8,6 +8,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Progress } from '../types';
 import { actions, getProgress, subscribeProgress } from '../store/progress';
 import { mergeProgress, sameProgress } from './merge';
+import { t } from '../i18n/core';
 
 const env = import.meta.env as unknown as Record<string, string | undefined>;
 const PROJECT_URL = env.VITE_SUPABASE_URL;
@@ -41,7 +42,7 @@ let applying = false; // true while a merged copy is being written into the loca
 let busy = false;
 let timer: ReturnType<typeof setTimeout> | undefined;
 const redirect = () => window.location.origin + window.location.pathname;
-const friendly = (e: unknown) => (e instanceof Error ? e.message : typeof e === 'object' && e && 'message' in e ? String((e as { message: unknown }).message) : 'Unknown error');
+const friendly = (e: unknown) => (e instanceof Error ? e.message : typeof e === 'object' && e && 'message' in e ? String((e as { message: unknown }).message) : t('cloud.msg.unknownError'));
 
 /** Pulls the cloud copy, merges it with this device's copy, and uploads the result if the cloud is behind. */
 export async function syncNow(): Promise<void> {
@@ -68,7 +69,7 @@ export async function syncNow(): Promise<void> {
     dirty = false;
     set({ status: 'synced', lastSync: Date.now() });
   } catch (e) {
-    set({ status: 'error', message: `Sync failed: ${friendly(e)}. Your progress is still saved on this device.` });
+    set({ status: 'error', message: t('cloud.msg.syncFailed', { error: friendly(e) }) });
   } finally {
     busy = false;
   }
@@ -77,7 +78,7 @@ export async function syncNow(): Promise<void> {
 /** Call once at start-up. Does nothing if cloud sync is not configured. */
 export function initCloud(): void {
   if (!cloudConfigured) return;
-  void ready.then(start).catch(() => set({ status: 'error', message: 'The sign-in service could not be loaded. Check your connection and reload.' }));
+  void ready.then(start).catch(() => set({ status: 'error', message: t('cloud.msg.loadFailed') }));
 }
 
 function start(): void {
@@ -104,14 +105,14 @@ function start(): void {
 /* Each function resolves to null on success or a message to show the user. */
 export async function signUp(email: string, password: string): Promise<string | null> {
   await ready.catch(() => {});
-  if (!client) return 'Cloud accounts are not configured.';
+  if (!client) return t('cloud.msg.notConfigured');
   const { data, error } = await client.auth.signUp({ email, password, options: { emailRedirectTo: redirect() } });
   if (error) return error.message;
-  return data.session ? null : 'Almost done: open the confirmation link we sent to your email, then sign in.';
+  return data.session ? null : t('cloud.msg.confirmEmail');
 }
 export async function signIn(email: string, password: string): Promise<string | null> {
   await ready.catch(() => {});
-  if (!client) return 'Cloud accounts are not configured.';
+  if (!client) return t('cloud.msg.notConfigured');
   const { error } = await client.auth.signInWithPassword({ email, password });
   return error ? error.message : null;
 }
@@ -122,19 +123,19 @@ export async function signOut(): Promise<void> {
 }
 export async function sendPasswordReset(email: string): Promise<string | null> {
   await ready.catch(() => {});
-  if (!client) return 'Cloud accounts are not configured.';
+  if (!client) return t('cloud.msg.notConfigured');
   const { error } = await client.auth.resetPasswordForEmail(email, { redirectTo: redirect() });
   return error ? error.message : null;
 }
 export async function setNewPassword(password: string): Promise<string | null> {
-  if (!client) return 'Cloud accounts are not configured.';
+  if (!client) return t('cloud.msg.notConfigured');
   const { error } = await client.auth.updateUser({ password });
   if (!error) set({ recovery: false });
   return error ? error.message : null;
 }
 /** Removes this account's progress row from the cloud. The on-device copy is not touched. */
 export async function deleteCloudData(): Promise<string | null> {
-  if (!client || !userId) return 'You are not signed in.';
+  if (!client || !userId) return t('cloud.msg.notSignedIn');
   const { error } = await client.from('progress').delete().eq('user_id', userId);
   return error ? error.message : null;
 }

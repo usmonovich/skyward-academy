@@ -3,6 +3,9 @@ import type { GameAircraft } from '../types';
 import { drawAircraft } from '../game/art';
 import { useToasts } from '../store/progress';
 import { audio } from '../engine/audio';
+import { fmtNum, t } from '../i18n/core';
+import { lzUnit } from '../i18n/units';
+import { lzAircraft } from '../i18n/content';
 
 const PATHS: Record<string, string> = {
   home: 'M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10',
@@ -51,13 +54,13 @@ export function Icon({ name, size = 20, fill = false }: { name: string; size?: n
 /** Minimal rich text: **bold** and `formula`. */
 export function Rich({ text }: { text: string }) {
   const parts = text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
-  return <>{parts.map((p, i) => p.startsWith('**') ? <strong key={i}>{p.slice(2, -2)}</strong> : p.startsWith('`') ? <code key={i} className="fx">{p.slice(1, -1)}</code> : <span key={i}>{p}</span>)}</>;
+  return <>{parts.map((p, i) => p.startsWith('**') ? <strong key={i}>{p.slice(2, -2)}</strong> : p.startsWith('`') ? <code key={i} className="fx">{p.slice(1, -1)}</code> : <span key={i}>{p}</span>)}</>; // i18n-ignore: code, not text
 }
 
 export function Bar({ value, color, label }: { value: number; color?: string; label?: string }) {
   const pct = Math.round(Math.max(0, Math.min(1, value)) * 100);
   return (
-    <div className="bar" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label={label ?? 'Progress'}>
+    <div className="bar" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label={label ?? t('widgets.progress')}>
       <div className="bar-fill" style={{ width: `${pct}%`, background: color }} />
     </div>
   );
@@ -65,7 +68,7 @@ export function Bar({ value, color, label }: { value: number; color?: string; la
 
 export function Stars({ n, size = 16 }: { n: number; size?: number }) {
   return (
-    <span className="stars" role="img" aria-label={`${n} of 3 stars`}>
+    <span className="stars" role="img" aria-label={t('widgets.stars', { n })}>
       {[0, 1, 2].map((i) => <span key={i} className={i < n ? 'star on' : 'star'}><Icon name="star" size={size} fill /></span>)}
     </span>
   );
@@ -87,7 +90,7 @@ export function PageHead({ title, sub, back, right }: { title: string; sub?: str
   return (
     <header className="page-head">
       <div>
-        {back !== undefined && <a className="back-link" href={`#/${back}`}><Icon name="back" size={16} /> Back</a>}
+        {back !== undefined && <a className="back-link" href={`#/${back}`}><Icon name="back" size={16} /> {t('widgets.back')}</a>}
         <h1>{title}</h1>
         {sub && <p className="muted">{sub}</p>}
       </div>
@@ -107,16 +110,16 @@ export function More({ label, children, icon = 'book', open, className }: { labe
 }
 
 /** Compact pathway header: a short label, the title, "Progress: n / m" and one bar. Nothing else sits above the lessons. */
-export function PathHead({ eyebrow, title, done, total, unit = 'lessons', color, back, right }: { eyebrow: string; title: string; done: number; total: number; unit?: string; color?: string; back?: string; right?: ReactNode }) {
+export function PathHead({ eyebrow, title, done, total, unit, color, back, right }: { eyebrow: string; title: string; done: number; total: number; unit?: string; color?: string; back?: string; right?: ReactNode }) {
   return (
     <header className="path-head">
-      {back !== undefined && <a className="back-link" href={`#/${back}`}><Icon name="back" size={16} /> Back</a>}
+      {back !== undefined && <a className="back-link" href={`#/${back}`}><Icon name="back" size={16} /> {t('widgets.back')}</a>}
       <div className="path-top">
         <div className="grow"><p className="eyebrow" style={color ? { color } : undefined}>{eyebrow}</p><h1>{title}</h1></div>
         {right}
       </div>
-      <div className="path-progress"><span>Progress</span><strong>{done} / {total} {unit}</strong></div>
-      <Bar value={total ? done / total : 0} color={color} label={`${title} progress`} />
+      <div className="path-progress"><span>{t('widgets.progress')}</span><strong>{unit === undefined ? t('widgets.pathLessons', { done, n: total }) : t('widgets.pathUnit', { done, n: total, unit })}</strong></div>
+      <Bar value={total ? done / total : 0} color={color} label={t('widgets.pathLabel', { title })} />
     </header>
   );
 }
@@ -147,13 +150,13 @@ export function AircraftArt({ ac, color, width = 180, locked }: { ac: GameAircra
     drawAircraft(ctx, ac, locked ? '#9aa8b8' : color, 0);
     ctx.restore();
   }, [ac, color, width, height, locked]);
-  return <canvas ref={ref} style={{ width, height, opacity: locked ? 0.45 : 1 }} role="img" aria-label={`${ac.name}, ${ac.cls}${locked ? ', locked' : ''}`} />;
+  return <canvas ref={ref} style={{ width, height, opacity: locked ? 0.45 : 1 }} role="img" aria-label={t(locked ? 'widgets.aircraftLocked' : 'widgets.aircraft', { name: ac.name, cls: lzAircraft(ac).cls })} />;
 }
 
 export function Toasts() {
   const toasts = useToasts();
   return (
-    <div className="toasts" aria-live="polite">
+    <div className="toasts" aria-live="polite" aria-label={t('widgets.notifications')}>
       {toasts.map((t) => (
         <div key={t.id} className={`toast toast-${t.kind}`}>
           <Icon name={t.kind === 'badge' ? 'trophy' : t.kind === 'unlock' ? 'fly' : 'bolt'} size={20} />
@@ -167,7 +170,7 @@ export function Toasts() {
 export function Slider({ label, value, min, max, step, unit, onChange, format }: { label: string; value: number; min: number; max: number; step?: number; unit?: string; onChange: (v: number) => void; format?: (v: number) => string }) {
   return (
     <label className="slider">
-      <span className="slider-top"><span>{label}</span><strong>{format ? format(value) : value.toLocaleString('en-US', { maximumFractionDigits: 3 })}{unit ? ` ${unit}` : ''}</strong></span>
+      <span className="slider-top"><span>{label}</span><strong>{format ? format(value) : fmtNum(value, { maximumFractionDigits: 3 })}{unit ? ` ${lzUnit(unit)}` : ''}</strong></span>
       <input type="range" min={min} max={max} step={step ?? 1} value={value} onChange={(e) => onChange(Number(e.target.value))} />
     </label>
   );
@@ -181,4 +184,5 @@ export function useNow(intervalMs: number) {
   return now;
 }
 
-export const fmt = (n: number, d = 0) => n.toLocaleString('en-US', { maximumFractionDigits: d, minimumFractionDigits: 0 });
+/** A number for display in the current language (1,234.5 in English, 1 234,5 in Russian). */
+export const fmt = (n: number, d = 0) => fmtNum(n, { maximumFractionDigits: d, minimumFractionDigits: 0 });

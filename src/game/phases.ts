@@ -2,18 +2,21 @@
 // Missions do not list phases by hand: the plan comes from the mission data (take-off, landing), so every existing
 // and future mission with a runway gets the same structure. Geometry here is shared by the engine, the HUD and the tests.
 import type { MissionDef } from '../types';
+import { t } from '../i18n/core';
 
 export type PhaseId = 'preflight' | 'takeoff' | 'climb' | 'cruise' | 'approach' | 'landing' | 'complete';
 
-export const PHASES: Record<PhaseId, { name: string; cue: string }> = {
-  preflight: { name: 'Preflight', cue: 'Read the briefing: aircraft, route, weather and objective.' },
-  takeoff: { name: 'Take-off', cue: 'Take-off: full power, build speed, rotate at the orange mark.' },
-  climb: { name: 'Climb', cue: 'Climb: a steady climb away from the runway, then level off for the route.' },
-  cruise: { name: 'Cruise', cue: 'Cruise: the main route. Plan each ring early.' },
-  approach: { name: 'Approach', cue: 'Approach: follow the slope lights (two white, two red is on the path) and keep the speed down.' },
-  landing: { name: 'Landing', cue: 'Landing: reduce the descent rate over the threshold and touch down gently in the first third.' },
-  complete: { name: 'Flight complete', cue: 'Flight complete.' },
-};
+const PHASE_IDS: PhaseId[] = ['preflight', 'takeoff', 'climb', 'cruise', 'approach', 'landing', 'complete'];
+
+/** A flight phase name in the current language. Descent and go-around are named too, for debriefs and notes. */
+export const phaseName = (id: PhaseId | 'descent' | 'goAround'): string => t(`phases.name.${id}`);
+/** The short spoken cue for a phase, in the current language. */
+export const phaseCue = (id: PhaseId): string => t(`phases.cue.${id}`);
+
+/** Phase names and cues. The text is looked up when it is read, so it always follows the current language. */
+export const PHASES: Record<PhaseId, { readonly name: string; readonly cue: string }> = Object.fromEntries(
+  PHASE_IDS.map((id) => [id, { get name() { return phaseName(id); }, get cue() { return phaseCue(id); } }]),
+) as Record<PhaseId, { readonly name: string; readonly cue: string }>;
 
 /** Arcade glide path: rise over run in world pixels. About 12 degrees on screen, steep on purpose so it fits the short final. */
 export const GLIDE = 0.22;

@@ -52,8 +52,8 @@ export function LanguagePicker({ onDone, reducedMotion }: { onDone: () => void; 
     <div className={`lang-screen${reducedMotion ? ' still' : ''}`} role="dialog" aria-modal="true" aria-labelledby="lang-title">
       <div className="lang-sky" aria-hidden="true"><i className="splash-cloud c1" /><i className="splash-cloud c2" /></div>
       <div className="lang-panel" lang={choice}>
-        <div className="brand big lang-brand"><span className="brand-mark"><Icon name="fly" size={26} /></span><div><strong>{APP.name}</strong><span lang="en">Learn. Fly. Advance.</span></div></div>
-        <h1 id="lang-title"><span lang="en">Choose your language</span><span lang="ru">Выберите язык обучения</span></h1>
+        <div className="brand big lang-brand"><span className="brand-mark"><Icon name="fly" size={26} /></span><div><strong>{APP.name}</strong><span lang="en">Learn. Fly. Advance.</span></div></div>{/* i18n-ignore: brand tagline on the bilingual language screen, shown before any language is chosen */}
+        <h1 id="lang-title"><span lang="en">Choose your language</span><span lang="ru">Выберите язык обучения</span></h1>{/* i18n-ignore: deliberately bilingual heading (English and Russian side by side) */}
         <p className="muted">{tx.sub}</p>
         <div className="lang-cards" role="radiogroup" aria-labelledby="lang-title" ref={cards} onKeyDown={onKey}>
           {(['en', 'ru'] as Locale[]).map((l) => {

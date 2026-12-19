@@ -3,6 +3,7 @@
 // (lift, cancel, lost capture, app switch, rotation, pause, unmount) returns the stick to neutral.
 import { useEffect, useRef, useState } from 'react';
 import { createStick, leverValue, type StickController } from './joystick';
+import { t } from '../i18n/core';
 
 const BASE = 132; // stick base diameter, CSS px
 
@@ -50,7 +51,7 @@ export function TouchStick({ mode, side, deadZone, sensitivity, heading, reduced
 
   return (
     <div ref={zone} className={`stick-zone ${mode} ${side}`} data-testid="stick-zone" role="group"
-      aria-label={`Flight joystick. Drag up to climb, down to descend${heading ? ', sideways for heading correction' : ''}. Keyboard: arrow keys.`}>
+      aria-label={t(heading ? 'flight.touch.stickHeading' : 'flight.touch.stick')}>
       <div className={`stick-base${v.active ? ' active' : ''}${mode === 'floating' && !v.active ? ' idle' : ''}`} style={{ left: v.cx - BASE / 2, top: v.cy - BASE / 2, width: BASE, height: BASE }} aria-hidden="true">
         <span className="stick-ring" />
         {heading ? <span className="stick-cross" /> : <span className="stick-axis" />}
@@ -79,7 +80,7 @@ export function ThrottleLever({ side, read, onSet }: { side: 'left' | 'right'; r
   const pct = Math.round(val * 100);
   return (
     <div className={`throttle ${side}`}>
-      <div ref={track} className="throttle-track" role="slider" tabIndex={0} aria-label="Throttle" aria-orientation="vertical" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-valuetext={`${pct} percent`}
+      <div ref={track} className="throttle-track" role="slider" tabIndex={0} aria-label={t('flight.touch.throttle')} aria-orientation="vertical" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-valuetext={t('flight.touch.percent', { n: pct })}
         onPointerDown={(e) => { if (held.current !== null) return; e.preventDefault(); held.current = e.pointerId; try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* optional */ } set(e.clientY); }}
         onPointerMove={(e) => { if (e.pointerId === held.current) set(e.clientY); }}
         onPointerUp={(e) => { if (e.pointerId === held.current) held.current = null; }}
@@ -89,7 +90,7 @@ export function ThrottleLever({ side, read, onSet }: { side: 'left' | 'right'; r
         <span className="throttle-fill" style={{ height: `calc((100% - 12px) * ${val.toFixed(3)})` }} />
         <span className="throttle-grip" style={{ bottom: `calc(4px + (100% - 36px) * ${val.toFixed(3)})` }} />
       </div>
-      <span className="throttle-label" aria-hidden="true">THR {pct}%</span>
+      <span className="throttle-label" aria-hidden="true">{t('flight.touch.thr', { n: pct })}</span>
     </div>
   );
 }

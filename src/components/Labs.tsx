@@ -4,18 +4,27 @@ import type { Formula, LabKey } from '../types';
 import { formulaById } from '../content/formulas';
 import { explorerById, type Explorer } from '../content/explorers';
 import { actions } from '../store/progress';
-import { fmt, Slider } from './ui';
+import { Slider } from './ui';
+import { fmtFixed, fmtNum, t } from '../i18n/core';
+import { lzExplorer, lzFormula } from '../i18n/content';
+import { lzUnit } from '../i18n/units';
 
 const rad = (d: number) => (d * Math.PI) / 180;
 const deg = (r: number) => (r * 180) / Math.PI;
 const used = (id: string) => actions.labUsed(id);
+/** A number shown to the learner, in the current language (1,234.5 / 1 234,5). */
+const fmt = (n: number, d = 0) => fmtNum(n, { maximumFractionDigits: d, minimumFractionDigits: 0 });
+const num3 = (v: number) => fmtNum(v, { maximumFractionDigits: 3 });
+/** The shared slider with locale number formatting and the unit symbol in the current language. */
+const LSlider = (props: React.ComponentProps<typeof Slider>) => <Slider {...props} unit={props.unit && lzUnit(props.unit)} format={props.format ?? num3} />;
+const u = lzUnit;
 
 function LabFrame({ title, note, children }: { title: string; note: string; children: React.ReactNode }) {
   return (
     <section className="lab" aria-label={title}>
-      <div className="lab-head"><span className="lab-tag">Interactive</span><h4>{title}</h4></div>
+      <div className="lab-head"><span className="lab-tag">{t('labs.interactive')}</span><h4>{title}</h4></div>
       {children}
-      <p className="lab-note"><strong>Model limits:</strong> {note}</p>
+      <p className="lab-note"><strong>{t('labs.modelLimits')}</strong> {note}</p>
     </section>
   );
 }
@@ -33,30 +42,30 @@ export function PressureLab() {
   const dent = Math.min(26, 3 + Math.log10(Math.max(P, 10)) * 3.6);
   const set = (fn: (v: number) => void) => (v: number) => { fn(v); used('pressure'); };
   return (
-    <LabFrame title="Force, area and pressure" note="An evenly spread force acting at right angles to a flat surface. Real contact pressures are rarely perfectly even.">
+    <LabFrame title={t('labs.pressure.title')} note={t('labs.pressure.note')}>
       <div className="lab-grid">
-        <svg viewBox="0 0 320 210" className="lab-svg" role="img" aria-label={`A block pressing with ${F} newtons on ${A} square metres produces ${Math.round(P)} pascals`}>
+        <svg viewBox="0 0 320 210" className="lab-svg" role="img" aria-label={t('labs.pressure.aria', { f: F, a: num3(A), p: Math.round(P) })}>
           <rect x="0" y="0" width="320" height="210" fill="#eef6fd" rx="12" />
           {Array.from({ length: Math.min(arrows, 9) }, (_, i) => {
             const x = 160 - side / 2 + ((i + 0.5) * side) / Math.min(arrows, 9);
             return <g key={i} stroke="#f58220" strokeWidth="3" fill="#f58220"><line x1={x} y1={18} x2={x} y2={58} /><path d={`M${x - 6} 54 L${x} 66 L${x + 6} 54 Z`} /></g>;
           })}
           <rect x={160 - side / 2} y={68} width={side} height={62} rx="6" fill="#13315c" />
-          <text x="160" y="104" textAnchor="middle" fill="#fff" fontSize="13" fontWeight="700">{fmt(F)} N</text>
+          <text x="160" y="104" textAnchor="middle" fill="#fff" fontSize="13" fontWeight="700">{fmt(F)} {u('N')}</text>
           <path d={`M10 132 H${160 - side / 2} q${side / 2} ${dent * 2} ${side} 0 H310 V200 H10 Z`} fill="#9fc3ea" />
-          <text x="160" y="190" textAnchor="middle" fill="#0b2545" fontSize="12">Area {fmt(A, 3)} m² ({fmt(A * 10000)} cm²)</text>
+          <text x="160" y="190" textAnchor="middle" fill="#0b2545" fontSize="12">{t('labs.pressure.area', { a: fmt(A, 3), cm: fmt(A * 10000) })}</text>
         </svg>
         <div className="lab-controls">
-          <Slider label="Force F" value={F} min={10} max={2000} step={10} unit="N" onChange={set(setF)} />
-          <Slider label="Area A" value={A} min={0.005} max={1} step={0.005} unit="m²" onChange={set(setA)} />
+          <LSlider label={t('labs.pressure.force')} value={F} min={10} max={2000} step={10} unit="N" onChange={set(setF)} />
+          <LSlider label={t('labs.pressure.areaSlider')} value={A} min={0.005} max={1} step={0.005} unit="m²" onChange={set(setA)} />
           <div className="outs">
-            <Out label="Pressure P = F / A" value={`${fmt(P)} Pa`} />
-            <Out label="In hectopascals" value={`${fmt(P / 100, 1)} hPa`} />
-            <Out label="Compared with sea-level air pressure" value={`${fmt((P / 101325) * 100, 1)} %`} />
+            <Out label={t('labs.pressure.outPressure')} value={`${fmt(P)} ${u('Pa')}`} />
+            <Out label={t('labs.pressure.outHpa')} value={`${fmt(P / 100, 1)} ${u('hPa')}`} />
+            <Out label={t('labs.pressure.outSea')} value={`${fmt((P / 101325) * 100, 1)} %`} />
           </div>
         </div>
       </div>
-      <p className="small muted">Try it: halve the area and watch the pressure double. Then find two different combinations that give exactly 2,000 Pa.</p>
+      <p className="small muted">{t('labs.pressure.tip')}</p>
     </LabFrame>
   );
 }
@@ -70,9 +79,9 @@ export function TrigLab() {
   const L = 40 + w * 2;
   const tipX = 160 + Math.sin(rad(a)) * L; const tipY = 150 - Math.cos(rad(a)) * L;
   return (
-    <LabFrame title="Headwind and crosswind components" note="Steady wind with no gusts. The angle is measured between the wind direction and the runway direction.">
+    <LabFrame title={t('labs.trig.title')} note={t('labs.trig.note')}>
       <div className="lab-grid">
-        <svg viewBox="0 0 320 210" className="lab-svg" role="img" aria-label={`Wind ${w} knots at ${a} degrees: crosswind ${xw.toFixed(1)}, headwind ${hw.toFixed(1)} knots`}>
+        <svg viewBox="0 0 320 210" className="lab-svg" role="img" aria-label={t('labs.trig.aria', { w, a, xw: fmtFixed(xw, 1), hw: fmtFixed(hw, 1) })}>
           <rect width="320" height="210" fill="#eef6fd" rx="12" />
           <rect x="146" y="20" width="28" height="170" fill="#4a5563" rx="3" />
           {[40, 75, 110, 145].map((y) => <rect key={y} x="158.500" y={y} width="3" height="18" fill="#fff" />)}
@@ -80,16 +89,16 @@ export function TrigLab() {
           <line x1={tipX} y1={tipY} x2="160" y2={tipY} stroke="#f58220" strokeWidth="3" strokeDasharray="5 4" />
           <line x1="160" y1={tipY} x2="160" y2="150" stroke="#12a594" strokeWidth="3" strokeDasharray="5 4" />
           <defs><marker id="ah" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#0b2545" /></marker></defs>
-          <text x="12" y="24" fontSize="12" fill="#0b2545" fontWeight="700">Wind {w} kt</text>
-          <text x="12" y="42" fontSize="12" fill="#c2630f">Crosswind {xw.toFixed(1)} kt</text>
-          <text x="12" y="60" fontSize="12" fill="#0d7f72">Headwind {hw.toFixed(1)} kt</text>
+          <text x="12" y="24" fontSize="12" fill="#0b2545" fontWeight="700">{t('labs.trig.wind', { v: w })}</text>
+          <text x="12" y="42" fontSize="12" fill="#c2630f">{t('labs.trig.cross', { v: fmtFixed(xw, 1) })}</text>
+          <text x="12" y="60" fontSize="12" fill="#0d7f72">{t('labs.trig.head', { v: fmtFixed(hw, 1) })}</text>
         </svg>
         <div className="lab-controls">
-          <Slider label="Wind speed" value={w} min={0} max={50} unit="kt" onChange={set(setW)} />
-          <Slider label="Angle between wind and runway" value={a} min={0} max={90} step={5} unit="°" onChange={set(setA)} />
+          <LSlider label={t('labs.trig.speed')} value={w} min={0} max={50} unit="kt" onChange={set(setW)} />
+          <LSlider label={t('labs.trig.angle')} value={a} min={0} max={90} step={5} unit="°" onChange={set(setA)} />
           <div className="outs">
-            <Out label="Crosswind = W × sin θ" value={`${xw.toFixed(1)} kt`} />
-            <Out label="Headwind = W × cos θ" value={`${hw.toFixed(1)} kt`} />
+            <Out label={t('labs.trig.outCross')} value={`${fmtFixed(xw, 1)} ${u('kt')}`} />
+            <Out label={t('labs.trig.outHead')} value={`${fmtFixed(hw, 1)} ${u('kt')}`} />
           </div>
         </div>
       </div>
@@ -117,30 +126,32 @@ export function WindLab() {
   const pt = (bearing: number, len: number) => [160 + Math.sin(rad(bearing)) * len, 108 - Math.cos(rad(bearing)) * len];
   const [tx, ty] = pt(track, 78); const [hx, hy] = pt(r.heading, 78); const [wx, wy] = pt(wd, 88);
   const [wx2, wy2] = pt(wd, 88 - Math.min(60, ws * 1.3 + 8));
+  const wcaKey = r.wca > 0.05 ? 'labs.wind.wcaRight' : -0.05 > r.wca ? 'labs.wind.wcaLeft' : 'labs.wind.wcaNone';
+  const wcaText = t(wcaKey, { v: fmtFixed(Math.abs(r.wca), 1) });
   return (
-    <LabFrame title="Wind triangle: heading to hold a track" note="Steady wind, constant true airspeed, flat Earth. Variation and deviation are ignored, so all directions are true.">
+    <LabFrame title={t('labs.wind.title')} note={t('labs.wind.note')}>
       <div className="lab-grid">
-        <svg viewBox="0 0 320 216" className="lab-svg" role="img" aria-label={`Track ${track}, heading ${Math.round(r.heading)}, groundspeed ${Math.round(r.gs)} knots`}>
+        <svg viewBox="0 0 320 216" className="lab-svg" role="img" aria-label={t('labs.wind.aria', { track, heading: Math.round(r.heading), gs: Math.round(r.gs) })}>
           <rect width="320" height="216" fill="#eef6fd" rx="12" />
           <circle cx="160" cy="108" r="92" fill="#fff" stroke="#c9dcee" strokeWidth="2" />
-          {['N', 'E', 'S', 'W'].map((c, i) => { const [x, y] = pt(i * 90, 80); return <text key={c} x={x} y={y + 4} textAnchor="middle" fontSize="11" fill="#5b6b7f">{c}</text>; })}
+          {(['N', 'E', 'S', 'W'] as const).map((c, i) => { const [x, y] = pt(i * 90, 80); return <text key={c} x={x} y={y + 4} textAnchor="middle" fontSize="11" fill="#5b6b7f">{t(`labs.wind.compass.${c}`)}</text>; })}
           <line x1="160" y1="108" x2={tx} y2={ty} stroke="#12a594" strokeWidth="4" />
           <line x1="160" y1="108" x2={hx} y2={hy} stroke="#0b2545" strokeWidth="3" strokeDasharray="6 4" />
           <line x1={wx} y1={wy} x2={wx2} y2={wy2} stroke="#f58220" strokeWidth="4" markerEnd="url(#wh)" />
           <defs><marker id="wh" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#f58220" /></marker></defs>
-          <text x="10" y="18" fontSize="11" fill="#0d7f72" fontWeight="700">— Track</text>
-          <text x="10" y="33" fontSize="11" fill="#0b2545" fontWeight="700">- - Heading</text>
-          <text x="10" y="48" fontSize="11" fill="#c2630f" fontWeight="700">→ Wind</text>
+          <text x="10" y="18" fontSize="11" fill="#0d7f72" fontWeight="700">{t('labs.wind.legendTrack')}</text>
+          <text x="10" y="33" fontSize="11" fill="#0b2545" fontWeight="700">{t('labs.wind.legendHeading')}</text>
+          <text x="10" y="48" fontSize="11" fill="#c2630f" fontWeight="700">{t('labs.wind.legendWind')}</text>
         </svg>
         <div className="lab-controls">
-          <Slider label="Desired track" value={track} min={0} max={359} unit="°" onChange={set(setTrack)} />
-          <Slider label="True airspeed" value={tas} min={80} max={250} step={5} unit="kt" onChange={set(setTas)} />
-          <Slider label="Wind from" value={wd} min={1} max={360} step={5} unit="°" onChange={set(setWd)} />
-          <Slider label="Wind speed" value={ws} min={0} max={60} unit="kt" onChange={set(setWs)} />
+          <LSlider label={t('labs.wind.track')} value={track} min={0} max={359} unit="°" onChange={set(setTrack)} />
+          <LSlider label={t('labs.wind.tas')} value={tas} min={80} max={250} step={5} unit="kt" onChange={set(setTas)} />
+          <LSlider label={t('labs.wind.from')} value={wd} min={1} max={360} step={5} unit="°" onChange={set(setWd)} />
+          <LSlider label={t('labs.wind.speed')} value={ws} min={0} max={60} unit="kt" onChange={set(setWs)} />
           <div className="outs">
-            <Out label="Wind correction angle" value={`${Math.abs(r.wca).toFixed(1)}° ${r.wca > 0.05 ? 'right' : r.wca < -0.05 ? 'left' : ''}`} />
-            <Out label="Heading to steer" value={`${String(Math.round(r.heading) % 360).padStart(3, '0')}°`} />
-            <Out label="Groundspeed" value={`${Math.round(r.gs)} kt`} />
+            <Out label={t('labs.wind.wca')} value={wcaText} />
+            <Out label={t('labs.wind.heading')} value={`${String(Math.round(r.heading) % 360).padStart(3, '0')}°`} />
+            <Out label={t('labs.wind.gs')} value={`${fmt(Math.round(r.gs))} ${u('kt')}`} />
           </div>
         </div>
       </div>
@@ -165,33 +176,33 @@ export function LiftLab() {
   const ratio = m.lift / weight;
   const set = (fn: (x: number) => void) => (x: number) => { fn(x); used('lift'); };
   return (
-    <LabFrame title="Lift: speed, angle of attack and air density" note="Lift coefficient rises linearly to a critical angle of 15°, then drops. Real wings have curved lift curves, and their stall angle depends on shape, flaps and Reynolds number. Compressibility is ignored. Wing area 16 m², aircraft mass 1,100 kg.">
+    <LabFrame title={t('labs.lift.title')} note={t('labs.lift.note')}>
       <div className="lab-grid">
-        <svg viewBox="0 0 320 210" className="lab-svg" role="img" aria-label={`Lift ${Math.round(m.lift)} newtons, ${m.stalled ? 'wing stalled' : 'airflow attached'}`}>
+        <svg viewBox="0 0 320 210" className="lab-svg" role="img" aria-label={t(m.stalled ? 'labs.lift.ariaStalled' : 'labs.lift.ariaAttached', { lift: Math.round(m.lift) })}>
           <rect width="320" height="210" fill="#eef6fd" rx="12" />
           {[60, 85, 110, 135].map((y, i) => <path key={y} d={`M10 ${y} C 90 ${y}, 120 ${y - (m.stalled ? 2 : aoa * (i < 2 ? 1.6 : 0.6))}, 170 ${y - (i < 2 ? 12 : -4)} S 260 ${y + (m.stalled ? (i < 2 ? -18 + i * 30 : 6) : aoa * 2.2)}, 310 ${y + (m.stalled ? 4 : aoa * 2.6)}`} fill="none" stroke={m.stalled && i < 2 ? '#d6453d' : '#3a8dde'} strokeWidth="2" strokeDasharray={m.stalled && i < 2 ? '4 5' : undefined} opacity="0.75" />)}
           <g transform={`rotate(${-aoa} 165 100)`}>
             <path d="M95 100 C 110 78, 190 76, 240 98 C 190 106, 120 108, 95 100 Z" fill="#13315c" />
           </g>
           <line x1="165" y1="92" x2="165" y2={92 - Math.min(72, ratio * 46)} stroke="#12a594" strokeWidth="5" />
-          <text x="172" y="32" fontSize="12" fill="#0d7f72" fontWeight="700">Lift</text>
+          <text x="172" y="32" fontSize="12" fill="#0d7f72" fontWeight="700">{t('labs.lift.lift')}</text>
           <line x1="165" y1="108" x2="165" y2="154" stroke="#f58220" strokeWidth="5" />
-          <text x="172" y="160" fontSize="12" fill="#c2630f" fontWeight="700">Weight</text>
-          {m.stalled && <text x="160" y="198" textAnchor="middle" fontSize="15" fill="#d6453d" fontWeight="800">STALL — airflow separated</text>}
+          <text x="172" y="160" fontSize="12" fill="#c2630f" fontWeight="700">{t('labs.lift.weight')}</text>
+          {m.stalled && <text x="160" y="198" textAnchor="middle" fontSize="15" fill="#d6453d" fontWeight="800">{t('labs.lift.stall')}</text>}
         </svg>
         <div className="lab-controls">
-          <Slider label="True airspeed" value={v} min={20} max={80} unit="m/s" onChange={set(setV)} />
-          <Slider label="Angle of attack" value={aoa} min={-2} max={20} step={0.5} unit="°" onChange={set(setAoa)} />
-          <Slider label="Altitude (ISA)" value={alt} min={0} max={12000} step={500} unit="ft" onChange={set(setAlt)} />
+          <LSlider label={t('labs.lift.tas')} value={v} min={20} max={80} unit="m/s" onChange={set(setV)} />
+          <LSlider label={t('labs.lift.aoa')} value={aoa} min={-2} max={20} step={0.5} unit="°" onChange={set(setAoa)} />
+          <LSlider label={t('labs.lift.alt')} value={alt} min={0} max={12000} step={500} unit="ft" onChange={set(setAlt)} />
           <div className="outs">
-            <Out label="Air density ρ" value={`${m.rho.toFixed(3)} kg/m³`} />
-            <Out label="Lift coefficient C_L" value={m.cl.toFixed(2)} tone={m.stalled ? 'bad' : undefined} />
-            <Out label="Lift" value={`${fmt(m.lift)} N`} />
-            <Out label="Lift ÷ weight" value={`${ratio.toFixed(2)}${Math.abs(ratio - 1) < 0.04 ? ' — level flight' : ratio > 1 ? ' — accelerating upward' : ' — sinking'}`} tone={Math.abs(ratio - 1) < 0.04 ? 'ok' : undefined} />
+            <Out label={t('labs.lift.rho')} value={`${fmtFixed(m.rho, 3)} ${u('kg/m³')}`} />
+            <Out label={t('labs.lift.cl')} value={fmtFixed(m.cl, 2)} tone={m.stalled ? 'bad' : undefined} />
+            <Out label={t('labs.lift.lift')} value={`${fmt(m.lift)} ${u('N')}`} />
+            <Out label={t('labs.lift.ratio')} value={t(Math.abs(ratio - 1) < 0.04 ? 'labs.lift.ratioLevel' : ratio > 1 ? 'labs.lift.ratioUp' : 'labs.lift.ratioSink', { r: fmtFixed(ratio, 2) })} tone={Math.abs(ratio - 1) < 0.04 ? 'ok' : undefined} />
           </div>
         </div>
       </div>
-      <p className="small muted">Try it: balance lift and weight at 50 m/s, then slow to 35 m/s and find the new angle of attack. Keep slowing down until the wing stalls.</p>
+      <p className="small muted">{t('labs.lift.tip')}</p>
     </LabFrame>
   );
 }
@@ -209,9 +220,9 @@ export function AltimeterLab() {
     return <line x1="110" y1="110" x2={110 + Math.sin(a) * len} y2={110 - Math.cos(a) * len} stroke={color} strokeWidth={wdt} strokeLinecap="round" />;
   };
   return (
-    <LabFrame title="Altimeter setting and pressure error" note="Uses 27 ft per hPa, valid near sea level, and ignores temperature error. Real altimeters also have instrument and position errors.">
+    <LabFrame title={t('labs.altimeter.title')} note={t('labs.altimeter.note')}>
       <div className="lab-grid">
-        <svg viewBox="0 0 220 220" className="lab-svg" role="img" aria-label={`Altimeter indicating ${Math.round(indicated)} feet`}>
+        <svg viewBox="0 0 220 220" className="lab-svg" role="img" aria-label={t('labs.altimeter.aria', { ft: Math.round(indicated) })}>
           <circle cx="110" cy="110" r="104" fill="#0b2545" />
           <circle cx="110" cy="110" r="94" fill="#13315c" />
           {Array.from({ length: 10 }, (_, i) => { const a = (i / 10) * 2 * Math.PI; return <text key={i} x={110 + Math.sin(a) * 76} y={115 - Math.cos(a) * 76} textAnchor="middle" fill="#fff" fontSize="15" fontWeight="700">{i}</text>; })}
@@ -219,15 +230,15 @@ export function AltimeterLab() {
           {hand((((indicated % 10000) + 10000) % 10000) / 10000, 46, 6, '#f58220')}
           {hand((((indicated % 1000) + 1000) % 1000) / 1000, 70, 3.5, '#fff')}
           <circle cx="110" cy="110" r="6" fill="#fff" />
-          <text x="110" y="160" textAnchor="middle" fill="#9fc3ea" fontSize="11">ALT · feet × 100 / × 1000</text>
+          <text x="110" y="160" textAnchor="middle" fill="#9fc3ea" fontSize="11">{t('labs.altimeter.dial')}</text>
         </svg>
         <div className="lab-controls">
-          <Slider label="Subscale setting (what you dialled)" value={setP} min={980} max={1040} unit="hPa" onChange={set(setSetP)} />
-          <Slider label="Actual QNH" value={actual} min={980} max={1040} unit="hPa" onChange={set(setActual)} />
-          <Slider label="True altitude of the aircraft" value={trueAlt} min={0} max={9000} step={100} unit="ft" onChange={set(setTrueAlt)} />
+          <LSlider label={t('labs.altimeter.setting')} value={setP} min={980} max={1040} unit="hPa" onChange={set(setSetP)} />
+          <LSlider label={t('labs.altimeter.qnh')} value={actual} min={980} max={1040} unit="hPa" onChange={set(setActual)} />
+          <LSlider label={t('labs.altimeter.trueAlt')} value={trueAlt} min={0} max={9000} step={100} unit="ft" onChange={set(setTrueAlt)} />
           <div className="outs">
-            <Out label="Indicated altitude" value={`${fmt(indicated)} ft`} />
-            <Out label="Error" value={err === 0 ? 'None — setting is correct' : `${fmt(Math.abs(err))} ft ${err > 0 ? 'over-reading: you are LOWER than indicated' : 'under-reading: you are higher than indicated'}`} tone={err > 0 ? 'bad' : err === 0 ? 'ok' : undefined} />
+            <Out label={t('labs.altimeter.indicated')} value={`${fmt(indicated)} ${u('ft')}`} />
+            <Out label={t('labs.altimeter.error')} value={err === 0 ? t('labs.altimeter.errNone') : t(err > 0 ? 'labs.altimeter.errOver' : 'labs.altimeter.errUnder', { ft: fmt(Math.abs(err)) })} tone={err > 0 ? 'bad' : err === 0 ? 'ok' : undefined} />
           </div>
         </div>
       </div>
@@ -256,28 +267,28 @@ export function MassBalanceLab() {
   const X = (cg: number) => 40 + ((cg - 2.25) / 0.5) * 250;
   const Y = (m: number) => 180 - ((m - 650) / 600) * 160;
   return (
-    <LabFrame title="Loading a four-seat trainer" note="Fictional aircraft data for teaching only, with a simplified rectangular envelope. Real envelopes are published in the approved flight manual and often narrow at high mass.">
+    <LabFrame title={t('labs.mb.title')} note={t('labs.mb.note')}>
       <div className="lab-grid">
-        <svg viewBox="0 0 320 210" className="lab-svg" role="img" aria-label={`Mass ${Math.round(r.mass)} kilograms, centre of gravity ${r.cg.toFixed(3)} metres, ${ok ? 'within limits' : 'outside limits'}`}>
+        <svg viewBox="0 0 320 210" className="lab-svg" role="img" aria-label={t(ok ? 'labs.mb.ariaIn' : 'labs.mb.ariaOut', { m: Math.round(r.mass), cg: fmtFixed(r.cg, 3) })}>
           <rect width="320" height="210" fill="#eef6fd" rx="12" />
           <rect x={X(MB.fwd)} y={Y(MB.mtom)} width={X(MB.aft) - X(MB.fwd)} height={Y(650) - Y(MB.mtom)} fill="#d7f3ee" stroke="#12a594" strokeWidth="2" />
-          <text x={(X(MB.fwd) + X(MB.aft)) / 2} y={Y(900)} textAnchor="middle" fontSize="11" fill="#0d7f72">Approved envelope</text>
+          <text x={(X(MB.fwd) + X(MB.aft)) / 2} y={Y(900)} textAnchor="middle" fontSize="11" fill="#0d7f72">{t('labs.mb.envelope')}</text>
           <line x1="40" y1="180" x2="290" y2="180" stroke="#5b6b7f" /><line x1="40" y1="20" x2="40" y2="180" stroke="#5b6b7f" />
-          <text x="165" y="200" textAnchor="middle" fontSize="11" fill="#5b6b7f">CG position (m aft of datum)</text>
-          <text x="14" y="100" fontSize="11" fill="#5b6b7f" transform="rotate(-90 14 100)" textAnchor="middle">Mass (kg)</text>
-          <text x={X(MB.fwd)} y="16" textAnchor="middle" fontSize="10" fill="#5b6b7f">{MB.fwd}</text><text x={X(MB.aft)} y="16" textAnchor="middle" fontSize="10" fill="#5b6b7f">{MB.aft}</text>
+          <text x="165" y="200" textAnchor="middle" fontSize="11" fill="#5b6b7f">{t('labs.mb.cgAxis')}</text>
+          <text x="14" y="100" fontSize="11" fill="#5b6b7f" transform="rotate(-90 14 100)" textAnchor="middle">{t('labs.mb.massAxis')}</text>
+          <text x={X(MB.fwd)} y="16" textAnchor="middle" fontSize="10" fill="#5b6b7f">{fmtNum(MB.fwd)}</text><text x={X(MB.aft)} y="16" textAnchor="middle" fontSize="10" fill="#5b6b7f">{fmtNum(MB.aft)}</text>
           <circle cx={Math.max(44, Math.min(286, X(r.cg)))} cy={Math.max(22, Math.min(178, Y(r.mass)))} r="7" fill={ok ? '#12a594' : '#d6453d'} stroke="#fff" strokeWidth="2" />
         </svg>
         <div className="lab-controls">
-          <Slider label="Front seats (arm 2.30 m)" value={front} min={50} max={200} step={5} unit="kg" onChange={set(setFront)} />
-          <Slider label="Rear seats (arm 3.10 m)" value={rear} min={0} max={180} step={5} unit="kg" onChange={set(setRear)} />
-          <Slider label="Baggage (arm 3.60 m)" value={bag} min={0} max={60} step={5} unit="kg" onChange={set(setBag)} />
-          <Slider label="Fuel (0.72 kg/L, arm 2.45 m)" value={fuel} min={10} max={150} step={5} unit="L" onChange={set(setFuel)} />
+          <LSlider label={t('labs.mb.front')} value={front} min={50} max={200} step={5} unit="kg" onChange={set(setFront)} />
+          <LSlider label={t('labs.mb.rear')} value={rear} min={0} max={180} step={5} unit="kg" onChange={set(setRear)} />
+          <LSlider label={t('labs.mb.bag')} value={bag} min={0} max={60} step={5} unit="kg" onChange={set(setBag)} />
+          <LSlider label={t('labs.mb.fuel')} value={fuel} min={10} max={150} step={5} unit="L" onChange={set(setFuel)} />
           <div className="outs">
-            <Out label={`Total mass (limit ${fmt(MB.mtom)} kg)`} value={`${fmt(r.mass, 1)} kg`} tone={r.overweight ? 'bad' : undefined} />
-            <Out label="Total moment" value={`${fmt(r.moment, 1)} kg·m`} />
-            <Out label={`CG (limits ${MB.fwd}–${MB.aft} m)`} value={`${r.cg.toFixed(3)} m`} tone={r.fwdOut || r.aftOut ? 'bad' : undefined} />
-            <Out label="Status" value={ok ? 'Within limits' : [r.overweight && 'Overweight', r.fwdOut && 'CG too far forward', r.aftOut && 'CG too far aft'].filter(Boolean).join(' · ')} tone={ok ? 'ok' : 'bad'} />
+            <Out label={t('labs.mb.totalMass', { limit: fmt(MB.mtom) })} value={`${fmt(r.mass, 1)} ${u('kg')}`} tone={r.overweight ? 'bad' : undefined} />
+            <Out label={t('labs.mb.moment')} value={`${fmt(r.moment, 1)} ${u('kg·m')}`} />
+            <Out label={t('labs.mb.cg', { fwd: fmtNum(MB.fwd), aft: fmtNum(MB.aft) })} value={`${fmtFixed(r.cg, 3)} ${u('m')}`} tone={r.fwdOut || r.aftOut ? 'bad' : undefined} />
+            <Out label={t('labs.mb.status')} value={ok ? t('labs.mb.within') : [r.overweight && t('labs.mb.overweight'), r.fwdOut && t('labs.mb.fwdOut'), r.aftOut && t('labs.mb.aftOut')].filter(Boolean).join(' · ')} tone={ok ? 'ok' : 'bad'} />
           </div>
         </div>
       </div>
@@ -286,23 +297,23 @@ export function MassBalanceLab() {
 }
 
 /* --------------------------------------------------------------- Controls */
-const CONTROLS = [
-  { id: 'ailerons', name: 'Ailerons', axis: 'Roll — about the longitudinal axis', text: 'Hinged on the outer trailing edge of each wing. They move in opposite directions: one up, one down. The wing with the lowered aileron gains lift and rises, rolling the aircraft.', input: 'Control wheel or stick, left and right' },
-  { id: 'elevator', name: 'Elevator', axis: 'Pitch — about the lateral axis', text: 'Hinged on the horizontal tail. Raising it pushes the tail down and the nose up, increasing the angle of attack.', input: 'Control column, forward and back' },
-  { id: 'rudder', name: 'Rudder', axis: 'Yaw — about the vertical axis', text: 'Hinged on the vertical fin. It keeps the aircraft coordinated in turns and straight on the runway.', input: 'Rudder pedals' },
-  { id: 'flaps', name: 'Flaps', axis: 'Lift and drag', text: 'On the inner trailing edge of the wing. They increase lift and drag, reduce stall speed and allow a steeper, slower approach.', input: 'Flap lever or switch' },
-  { id: 'trim', name: 'Trim tab', axis: 'Control force', text: 'A small adjustable surface, usually on the elevator. It holds the elevator in position so the pilot does not need to push or pull continuously.', input: 'Trim wheel or switch' },
-] as const;
+// Ids only: the names and explanations are looked up in the current language when the lab renders.
+const CONTROLS = [{ id: 'ailerons' }, { id: 'elevator' }, { id: 'rudder' }, { id: 'flaps' }, { id: 'trim' }] as const;
+type ControlId = (typeof CONTROLS)[number]['id'];
+const controlText = (id: ControlId) => ({
+  name: t(`labs.controls.items.${id}.name`), axis: t(`labs.controls.items.${id}.axis`),
+  text: t(`labs.controls.items.${id}.text`), input: t(`labs.controls.items.${id}.input`),
+});
 
 export function ControlsLab() {
   const [sel, setSel] = useState<(typeof CONTROLS)[number]['id']>('ailerons');
-  const c = CONTROLS.find((x) => x.id === sel)!;
+  const c = controlText(sel);
   const pick = (id: typeof sel) => { setSel(id); used('controls'); };
   const part = (id: typeof sel, d: string) => <path d={d} className={`ctl-part${sel === id ? ' on' : ''}`} onClick={() => pick(id)} />;
   return (
-    <LabFrame title="Aircraft control surfaces" note="A simplified top view of a conventional light aircraft. Real aircraft differ in layout; some combine or add surfaces.">
+    <LabFrame title={t('labs.controls.title')} note={t('labs.controls.note')}>
       <div className="lab-grid">
-        <svg viewBox="0 0 320 240" className="lab-svg" role="img" aria-label={`Aircraft diagram with ${c.name} highlighted`}>
+        <svg viewBox="0 0 320 240" className="lab-svg" role="img" aria-label={t('labs.controls.aria', { name: c.name })}>
           <rect width="320" height="240" fill="#eef6fd" rx="12" />
           <path d="M160 14 C172 30 172 60 170 96 L168 196 C166 210 154 210 152 196 L150 96 C148 60 148 30 160 14 Z" fill="#fff" stroke="#8fa5bd" strokeWidth="2" />
           <path d="M20 96 L150 84 L170 84 L300 96 L300 112 L170 116 L150 116 L20 112 Z" fill="#fff" stroke="#8fa5bd" strokeWidth="2" />
@@ -314,12 +325,12 @@ export function ControlsLab() {
           {part('trim', 'M176 201 L196 201.500 L196 205 L176 205 Z')}
         </svg>
         <div className="lab-controls">
-          <div className="pill-row" role="group" aria-label="Choose a control surface">
-            {CONTROLS.map((x) => <button key={x.id} type="button" className={`pill${sel === x.id ? ' on' : ''}`} aria-pressed={sel === x.id} onClick={() => pick(x.id)}>{x.name}</button>)}
+          <div className="pill-row" role="group" aria-label={t('labs.controls.choose')}>
+            {CONTROLS.map((x) => <button key={x.id} type="button" className={`pill${sel === x.id ? ' on' : ''}`} aria-pressed={sel === x.id} onClick={() => pick(x.id)}>{controlText(x.id).name}</button>)}
           </div>
           <div className="outs">
-            <Out label="Effect" value={c.axis} />
-            <Out label="Pilot input" value={c.input} />
+            <Out label={t('labs.controls.effect')} value={c.axis} />
+            <Out label={t('labs.controls.input')} value={c.input} />
           </div>
           <p>{c.text}</p>
         </div>
@@ -329,7 +340,9 @@ export function ControlsLab() {
 }
 
 /* --------------------------------------------------------- Generic formula */
-export function FormulaLab({ formula }: { formula: Formula }) {
+export function FormulaLab({ formula: source }: { formula: Formula }) {
+  // Display text in the current language; ids, inputs and compute() are the English formula's.
+  const formula = lzFormula(source);
   const [vals, setVals] = useState<Record<string, number>>(() => Object.fromEntries(formula.vars.map((v) => [v.sym, v.def])));
   const raw = formula.compute(vals);
   const ok = Number.isFinite(raw);
@@ -337,21 +350,22 @@ export function FormulaLab({ formula }: { formula: Formula }) {
   const ref = formula.compute(Object.fromEntries(formula.vars.map((v) => [v.sym, v.def])));
   const ratio = ok && Number.isFinite(ref) && ref !== 0 ? result / ref : 1;
   const digits = Math.abs(result) >= 1000 ? 0 : Math.abs(result) >= 10 ? 1 : 3;
-  const warning = !ok ? 'Not defined for these inputs (for example a division by zero). Change one of the values.' : formula.warn?.(vals, raw) ?? null;
+  const warning = !ok ? t('labs.formula.undefined') : formula.warn?.(vals, raw) ?? null;
+  const outUnit = lzUnit(formula.out.unit);
   return (
-    <LabFrame title={`${formula.name}: ${formula.expr}`} note={formula.valid}>
+    <LabFrame title={t('labs.formula.title', { name: formula.name, expr: formula.expr })} note={formula.valid}>
       <div className="lab-controls wide">
         <p className="lab-purpose">{formula.plain}</p>
         {formula.vars.map((v) => (
-          <Slider key={v.sym} label={`${v.name} (${v.sym})`} value={vals[v.sym]} min={v.min} max={v.max} step={v.step ?? 1} unit={v.unit}
+          <LSlider key={v.sym} label={t('labs.formula.variable', { name: v.name, sym: v.sym })} value={vals[v.sym]} min={v.min} max={v.max} step={v.step ?? 1} unit={v.unit}
             onChange={(x) => { setVals({ ...vals, [v.sym]: x }); used(`formula:${formula.id}`); }} />
         ))}
         <div className="outs">
-          <Out label={`${formula.out.name} (${formula.out.sym})`} value={ok ? `${fmt(result, digits)} ${formula.out.unit}` : '—'} />
+          <Out label={t('labs.formula.variable', { name: formula.out.name, sym: formula.out.sym })} value={ok ? `${fmt(result, digits)} ${outUnit}` : '—'} />
         </div>
         {warning && <p className="lab-warn" role="status">{warning}</p>}
         <div className="ratio" aria-hidden="true"><div className="ratio-fill" style={{ width: `${Math.max(2, Math.min(100, Math.abs(ratio) * 50))}%` }} /><div className="ratio-mark" /></div>
-        <p className="small muted">The bar compares the result with the starting example ({fmt(ref, digits)} {formula.out.unit}, marked at the centre).</p>
+        <p className="small muted">{t('labs.formula.bar', { ref: fmt(ref, digits), unit: outUnit })}</p>
       </div>
     </LabFrame>
   );
@@ -359,12 +373,13 @@ export function FormulaLab({ formula }: { formula: Formula }) {
 
 /* ---------------------------------------------------------------- Explorer */
 /** Select-and-read interactive for classification topics (cloud types, airspace classes, right-of-way cases). */
-export function ExplorerLab({ data }: { data: Explorer }) {
+export function ExplorerLab({ data: source }: { data: Explorer }) {
+  const data = lzExplorer(source);
   const [i, setI] = useState(0);
   const item = data.items[i];
   return (
     <LabFrame title={data.title} note={data.note}>
-      <div className="pill-row" role="group" aria-label={`Choose an item: ${data.title}`}>
+      <div className="pill-row" role="group" aria-label={t('labs.explorer.choose', { title: data.title })}>
         {data.items.map((x, n) => <button key={x.name} type="button" className={`pill${n === i ? ' on' : ''}`} aria-pressed={n === i} onClick={() => { setI(n); used(`explore:${data.id}`); }}>{x.name}</button>)}
       </div>
       <div className="explorer" aria-live="polite">

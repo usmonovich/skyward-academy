@@ -1,12 +1,23 @@
 // Pure helpers for browsing the mission catalogue: filtering, searching, summaries and the "up next" suggestion.
 // Used by the Fly page and the post-flight debrief. No storage, no side effects.
 import type { MissionDef, Progress } from '../types';
+import { t } from '../i18n/core';
 
 export type Track = 'all' | 'free' | 'math' | 'phys' | 'ppl' | 'cpl' | 'atpl' | 'english';
 export type Status = 'all' | 'ready' | 'done' | 'locked';
 
-export const TRACKS: [Track, string][] = [['all', 'All tracks'], ['free', 'Free flight'], ['math', 'Mathematics'], ['phys', 'Physics'], ['ppl', 'PPL'], ['cpl', 'CPL'], ['atpl', 'ATPL'], ['english', 'Aviation English']];
-export const STATUSES: [Status, string][] = [['all', 'Any status'], ['ready', 'Ready to fly'], ['done', 'Already flown'], ['locked', 'Locked']];
+export const trackLabel = (k: Track): string => t(`report.browse.track.${k}`);
+export const statusLabel = (k: Status): string => t(`report.browse.status.${k}`);
+
+/** An [id, label] pair whose label is looked up when read, so it follows the current language. */
+function option<K extends string>(id: K, label: (k: K) => string): [K, string] {
+  const pair = [id, ''] as [K, string];
+  Object.defineProperty(pair, 1, { get: () => label(id), enumerable: true });
+  return pair;
+}
+
+export const TRACKS: [Track, string][] = (['all', 'free', 'math', 'phys', 'ppl', 'cpl', 'atpl', 'english'] as Track[]).map((k) => option(k, trackLabel));
+export const STATUSES: [Status, string][] = (['all', 'ready', 'done', 'locked'] as Status[]).map((k) => option(k, statusLabel));
 
 /** Which curriculum track a mission belongs to, taken from its lesson id (free-flight missions have none). */
 export function trackOf(m: MissionDef): Exclude<Track, 'all'> {

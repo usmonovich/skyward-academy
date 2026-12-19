@@ -1,6 +1,6 @@
 import { Component, useEffect, useState, type ReactNode } from 'react';
 import { APP } from './config';
-import { actions, takeLoadNotice, toast, useProgress } from './store/progress';
+import { actions, displayName, takeLoadNotice, toast, useProgress } from './store/progress';
 import { audio } from './engine/audio';
 import { rankFor } from './engine/gamification';
 import { useCms } from './content';
@@ -127,8 +127,8 @@ export function App() {
           <a href="#/admin" className={head === 'admin' ? 'side-link on' : 'side-link'} aria-current={head === 'admin' ? 'page' : undefined}><Icon name="admin" />{t('app.nav.admin')}</a>
         </div>
         <a className="side-user" href="#/profile">
-          <span className="avatar">{p.name.slice(0, 1).toUpperCase()}</span>
-          <div><strong>{p.name}{p.guest ? ` ${t('app.guest')}` : ''}</strong><span>{t('app.userLine', { rank: rankName(rank.name), xp: p.xp })}</span></div>
+          <span className="avatar">{displayName(p.name).slice(0, 1).toUpperCase()}</span>
+          <div><strong>{displayName(p.name)}{p.guest ? ` ${t('app.guest')}` : ''}</strong><span>{t('app.userLine', { rank: rankName(rank.name), xp: p.xp })}</span></div>
         </a>
       </nav>
       <main id="main" className="main" tabIndex={-1}>

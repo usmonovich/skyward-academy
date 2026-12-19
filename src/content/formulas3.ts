@@ -1,6 +1,7 @@
 // Interactive formula labs for the sixth mathematics and seventh physics batches.
 // Every formula states its limits. Simplified models are labelled as such.
 import type { Formula, FormulaVar } from '../types';
+import { t } from '../i18n/core';
 
 const v = (sym: string, name: string, unit: string, def: number, min: number, max: number, step = 1): FormulaVar => ({ sym, name, unit, def, min, max, step });
 const rad = (d: number) => (d * Math.PI) / 180;
@@ -23,7 +24,7 @@ export const FORMULAS_BATCH3: Formula[] = [
     plain: 'The total mass must not exceed the maximum take-off mass, so the payload is limited to what is left.',
     vars: [v('M', 'Maximum take-off mass', 'kg', 1100, 500, 5000, 10), v('E', 'Empty mass', 'kg', 700, 300, 4000, 10), v('F', 'Fuel mass', 'kg', 150, 0, 1500, 5)],
     out: { sym: 'P', name: 'Largest payload', unit: 'kg' }, compute: (a) => a.M - a.E - a.F,
-    warn: (_a, r) => (r < 0 ? 'Negative: the empty mass and fuel alone are already over the maximum take-off mass. Reduce the fuel; no payload can be carried.' : null),
+    warn: (_a, r) => (r < 0 ? t('labs.formula.warnNegativePayload') : null),
     valid: 'Mass only. The centre of gravity must also stay inside its limits, and other mass limits (landing, zero fuel) may be lower.',
     example: '1,100 − 700 − 150 → 250 kg.', real: 'A lift that may carry no more than its rated load.',
     aviation: 'Working out how much people and baggage an aircraft can carry with a given fuel load.',

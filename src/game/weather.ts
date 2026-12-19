@@ -1,6 +1,14 @@
 // Weather and light for the flight scene. Purely visual: nothing here changes the simulation, so a mission flies the same
 // in rain, at night or in clear air. Every effect is cheap (a few dozen primitives), deterministic, and respects reduced motion.
 import type { EnvId, WeatherDef } from '../types';
+import { t } from '../i18n/core';
+
+/** An object whose string values are looked up when read, so they always follow the current language. */
+function lazyText<K extends string>(keys: readonly K[], text: (k: K) => string): Record<K, string> {
+  const o = {} as Record<K, string>;
+  for (const k of keys) Object.defineProperty(o, k, { get: () => text(k), enumerable: true });
+  return o;
+}
 
 /** Environments that are dim enough that runway lights and aircraft lights are drawn. */
 export const isLowLight = (env: EnvId): boolean => env === 'night' || env === 'rain' || env === 'overcast' || env === 'sunset';
@@ -17,13 +25,10 @@ export const cloudColor = (env: EnvId): string => {
 };
 
 /** What each new environment is for, shown in the briefing. */
-export const ENV_NOTES: Partial<Record<EnvId, string>> = {
-  overcast: 'Low grey cloud and flat light. The rings and gates keep their colours and outlines.',
-  rain: 'Rain on a grey sky. A visual effect only: the aircraft handles the same as in clear air.',
-  night: 'Night flying with stars, runway lights and aircraft lights. Rings glow so they stay easy to see.',
-  golden: 'Low golden sun. Warm light and long shadows, with the same handling as any clear day.',
-  arctic: 'Cold, bright snow and ice with a pale sky. Visual only.',
-};
+type NotedEnv = 'overcast' | 'rain' | 'night' | 'golden' | 'arctic';
+const NOTED_ENVS: NotedEnv[] = ['overcast', 'rain', 'night', 'golden', 'arctic'];
+export const envNote = (env: EnvId): string | undefined => ((NOTED_ENVS as EnvId[]).includes(env) ? t(`phases.env.${env as NotedEnv}`) : undefined);
+export const ENV_NOTES: Partial<Record<EnvId, string>> = lazyText(NOTED_ENVS, (env) => t(`phases.env.${env}`));
 
 /** Stars and moon glow, drawn on top of the sky gradient and below the clouds. */
 export function drawSkyExtras(ctx: CanvasRenderingContext2D, env: EnvId, w: number, groundY: number, t: number, still: boolean, lite = false): void {
@@ -86,11 +91,9 @@ export function drawTrail(ctx: CanvasRenderingContext2D, pts: { x: number; y: nu
 }
 
 /** Short weather line for the preflight briefing. */
-export const WEATHER_NAME: Record<EnvId, string> = {
-  sky: 'Clear skies', countryside: 'Clear, light wind', mountains: 'Mountain air', coast: 'Sea breeze', desert: 'Hot, rising air',
-  sunset: 'Clear, low sun', airfield: 'Clear, light wind', highalt: 'High altitude, cold', overcast: 'Overcast', rain: 'Rain',
-  night: 'Night, clear', golden: 'Golden hour', arctic: 'Cold, snow cover',
-};
+const ENV_IDS: EnvId[] = ['sky', 'countryside', 'mountains', 'coast', 'desert', 'sunset', 'airfield', 'highalt', 'overcast', 'rain', 'night', 'golden', 'arctic'];
+export const weatherName = (env: EnvId): string => t(`phases.weather.${env}`);
+export const WEATHER_NAME: Record<EnvId, string> = lazyText(ENV_IDS, weatherName);
 
 /* ================================================================== weather layers (Batch 4) */
 // These draw the WeatherDef effects. Particle counts are fixed per intensity (no allocation per frame), halved in lite
@@ -229,25 +232,20 @@ export function drawTornado(ctx: CanvasRenderingContext2D, sx: number, groundY: 
 }
 
 /** Plain-language notes on each kind of weather, for the briefing. */
-export const WEATHER_NOTES = {
-  storm: 'Thunderstorms: pilots keep well clear of them, by many miles, and never fly under or through one. Real avoidance uses weather radar, reports and ATC.',
-  tornado: 'Tornadoes come from severe thunderstorms and are extremely dangerous. The safe action is to recognise the warning early and divert well away. This funnel is an arcade approximation.',
-  fog: 'Fog and low visibility: if the visibility is below what your approach needs, you do not continue. You hold or divert.',
-  turbulence: 'Turbulence: keep the wings level, make small, smooth corrections and do not chase every bump.',
-  rain: 'Heavy rain reduces visibility through the windscreen and can hide other weather.',
-  snow: "Snow and visible moisture below freezing can mean icing. Leave icing conditions early and use the aircraft's ice protection as its manual says.",
-} as const;
+export type WeatherNoteKind = 'storm' | 'tornado' | 'fog' | 'turbulence' | 'rain' | 'snow';
+export const weatherNote = (kind: WeatherNoteKind): string => t(`phases.note.${kind}`);
+export const WEATHER_NOTES: Readonly<Record<WeatherNoteKind, string>> = lazyText(['storm', 'tornado', 'fog', 'turbulence', 'rain', 'snow'], weatherNote);
 
 /** What the weather does in this mission, split into what changes the flight and what is only visual. */
 export function weatherEffects(w: WeatherDef | undefined): { handling: string[]; visual: string[] } {
   const handling: string[] = []; const visual: string[] = [];
   if (!w) return { handling, visual };
-  if (w.turbulence) handling.push('turbulence');
-  if (w.tornado) handling.push('tornado avoidance');
-  if (w.fog) handling.push(w.fog >= 0.5 ? 'low visibility: hazards show late' : 'haze: hazards show late');
-  if (w.rain) visual.push(`${w.rain} rain`);
-  if (w.snow) visual.push('snow');
-  if (w.storm) visual.push('storm cloud');
-  if (w.lightning) visual.push('lightning');
+  if (w.turbulence) handling.push(t('phases.fx.turbulence'));
+  if (w.tornado) handling.push(t('phases.fx.tornado'));
+  if (w.fog) handling.push(w.fog >= 0.5 ? t('phases.fx.lowVis') : t('phases.fx.haze'));
+  if (w.rain) visual.push(t(`phases.fx.rain.${w.rain}`));
+  if (w.snow) visual.push(t('phases.fx.snow'));
+  if (w.storm) visual.push(t('phases.fx.storm'));
+  if (w.lightning) visual.push(t('phases.fx.lightning'));
   return { handling, visual };
 }

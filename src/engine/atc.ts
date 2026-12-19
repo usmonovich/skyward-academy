@@ -1,7 +1,11 @@
 // Rule-based virtual air traffic controller. It evaluates what the learner actually transmitted and
 // chooses its next transmission accordingly (accept, correct, repeat, or ask to say again).
 // It is a deterministic dialogue engine, not a generative AI model, and it is not an official assessment.
-import { CALLSIGN, type AtcStep } from '../content/english';
+// Language: the controller's transmissions (`atc`) stay English — they are what the learner hears and reads back.
+// Coaching, language notes and training feedback are translated with t() when they are produced.
+import { ATC_SCENARIOS, CALLSIGN, type AtcStep } from '../content/english';
+import { fmtPct, t } from '../i18n/core';
+import { lzAtc } from '../i18n/content';
 
 const WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
 const digits = (s: string) => s.split('').map((d) => WORDS[Number(d)] ?? '').join(' ');
@@ -39,38 +43,45 @@ export function evaluate(step: AtcStep, text: string): AtcEval {
   return { norm, found, missing, empty: norm.length < 2, sayAgain, complete: missing.length === 0, onlyCallsignMissing: missing.length === 1 && missing[0] === 'Call sign' };
 }
 
+/** Required-item labels (English ids from evaluate) in the current language, for coaching text only. */
+function itemLabels(step: AtcStep, labels: string[]): string {
+  const scn = ATC_SCENARIOS.find((s) => s.steps.includes(step));
+  const local = scn ? lzAtc(scn).steps[scn.steps.indexOf(step)] : step;
+  return labels.map((l) => { const j = step.required.findIndex((r) => r.label === l); return j >= 0 ? local.required[j]?.label ?? l : l; }).join(', ');
+}
+
 export interface ControllerTurn { atc: string; advance: boolean; coach?: string }
 
 /** Decides the controller's next transmission from the learner's last message. */
 export function controllerTurn(step: AtcStep, ev: AtcEval, attempt: number): ControllerTurn {
   const instruction = step.atc ? step.atc.replace(new RegExp(`^${CALLSIGN},\\s*`), '') : '';
-  if (ev.empty) return { atc: 'Station calling Northfield, say again.', advance: false, coach: 'Nothing was received. Speak or type your transmission, then transmit.' };
+  if (ev.empty) return { atc: 'Station calling Northfield, say again.', advance: false, coach: t('engine.atc.coach.empty') };
   if (ev.sayAgain) {
     return step.kind === 'readback'
-      ? { atc: `${CALLSIGN}, I say again: ${instruction}`, advance: false, coach: 'Good: "say again" is the correct way to ask for a repeat.' }
+      ? { atc: `${CALLSIGN}, I say again: ${instruction}`, advance: false, coach: t('engine.atc.coach.sayAgainGood') }
       : { atc: `${CALLSIGN}, pass your message.`, advance: false };
   }
   if (ev.complete) return { atc: step.kind === 'request' ? (step.reply ?? `${CALLSIGN}, roger.`) : `${CALLSIGN}, readback correct.`, advance: true };
-  if (ev.onlyCallsignMissing) return { atc: step.kind === 'request' ? `Station calling Northfield, say again your call sign.` : `Readback correct. Confirm call sign?`, advance: attempt >= 1, coach: `End every readback with your call sign: "${CALLSIGN}".` };
-  if (attempt >= 2) return { atc: `${CALLSIGN}, roger.`, advance: true, coach: `We will move on. A complete transmission would be: "${step.model}"` };
-  if (step.kind === 'readback') return { atc: `${CALLSIGN}, negative. I say again: ${instruction} Read back.`, advance: false, coach: `Missing from your readback: ${ev.missing.join(', ')}.` };
-  return { atc: `${CALLSIGN}, say again your request.`, advance: false, coach: `Your message should include: ${ev.missing.join(', ')}.` };
+  if (ev.onlyCallsignMissing) return { atc: step.kind === 'request' ? `Station calling Northfield, say again your call sign.` : `Readback correct. Confirm call sign?`, advance: attempt >= 1, coach: t('engine.atc.coach.callsign', { callsign: CALLSIGN }) };
+  if (attempt >= 2) return { atc: `${CALLSIGN}, roger.`, advance: true, coach: t('engine.atc.coach.moveOn', { model: step.model }) };
+  if (step.kind === 'readback') return { atc: `${CALLSIGN}, negative. I say again: ${instruction} Read back.`, advance: false, coach: t('engine.atc.coach.missingReadback', { items: itemLabels(step, ev.missing) }) };
+  return { atc: `${CALLSIGN}, say again your request.`, advance: false, coach: t('engine.atc.coach.missingRequest', { items: itemLabels(step, ev.missing) }) };
 }
 
 /** Observations about wording. These are training hints based on the transcript text only. */
 export function languageNotes(text: string, step: AtcStep): string[] {
   const n = ` ${normalize(text)} `;
   const notes: string[] = [];
-  if (/ (yes|yeah|yep) /.test(n)) notes.push('Use "affirm" instead of "yes".');
-  if (/ (no|nope) /.test(n)) notes.push('Use "negative" instead of "no".');
-  if (/ repeat /.test(n)) notes.push('Use "say again" instead of "repeat".');
-  if (/ (ok|okay) /.test(n)) notes.push('Avoid "okay". Read back the instruction or say "wilco".');
-  if (/ over and out /.test(n)) notes.push('"Over and out" is not used. End with your call sign.');
-  if (step.kind === 'readback' && / roger /.test(n) && step.required.length > 2) notes.push('"Roger" is not a readback. Safety-critical items must be repeated.');
-  if (/ (um|uh|er|erm) /.test(n)) notes.push('Hesitation sounds were transcribed. Pause silently, then transmit the whole message.');
+  if (/ (yes|yeah|yep) /.test(n)) notes.push(t('engine.atc.notes.yes'));
+  if (/ (no|nope) /.test(n)) notes.push(t('engine.atc.notes.no'));
+  if (/ repeat /.test(n)) notes.push(t('engine.atc.notes.repeat'));
+  if (/ (ok|okay) /.test(n)) notes.push(t('engine.atc.notes.okay'));
+  if (/ over and out /.test(n)) notes.push(t('engine.atc.notes.overAndOut'));
+  if (step.kind === 'readback' && / roger /.test(n) && step.required.length > 2) notes.push(t('engine.atc.notes.roger'));
+  if (/ (um|uh|er|erm) /.test(n)) notes.push(t('engine.atc.notes.hesitation'));
   const words = n.trim().split(' ').filter(Boolean).length;
   const model = normalize(step.model).split(' ').length;
-  if (step.style === 'Standard phraseology' && words > model * 1.8 + 4) notes.push('Your transmission is much longer than necessary. Standard phraseology is short and exact.');
+  if (step.style === 'Standard phraseology' && words > model * 1.8 + 4) notes.push(t('engine.atc.notes.tooLong'));
   return notes;
 }
 
@@ -87,14 +98,17 @@ export function dimensionFeedback(log: TurnLog[], steps: number): { dim: string;
   const avgConf = conf.length ? Math.round((conf.reduce((a, l) => a + (l.confidence ?? 0), 0) / conf.length) * 100) : null;
   const timed = spoken.filter((l) => l.seconds && l.seconds > 0.5);
   const wpm = timed.length ? Math.round((timed.reduce((a, l) => a + l.ev.norm.split(' ').length, 0) / timed.reduce((a, l) => a + (l.seconds ?? 0), 0)) * 60) : null;
+  const corrected = log.length - first.length;
+  const total = Math.max(first.length, 1);
   return [
-    { dim: 'Pronunciation', note: spoken.length
-      ? `Not scored. A text transcript cannot measure pronunciation.${avgConf !== null ? ` The speech recogniser's average confidence was ${avgConf}% — low values can also come from noise or the recogniser itself.` : ''} Compare the transcript with what you meant to say, and ask a qualified instructor for pronunciation feedback.`
-      : 'Not assessed: you typed your transmissions. Use the microphone to practise speaking.' },
-    { dim: 'Structure', note: notes === 0 ? 'No structural problems were detected in the transcript.' : `${notes} wording issue${notes === 1 ? '' : 's'} noted. See the suggestions under each transmission.` },
-    { dim: 'Vocabulary', note: `You used ${items.f} of ${items.t} expected phraseology items across all attempts (${items.t ? Math.round((items.f / items.t) * 100) : 0}%).` },
-    { dim: 'Fluency', note: wpm !== null ? `Estimated speaking rate about ${wpm} words per minute, including pauses. Around 100 words per minute is recommended for radiotelephony. This is a rough estimate.` : 'Not assessed in typed mode.' },
-    { dim: 'Comprehension', note: `${firstOk} of ${Math.max(first.length, 1)} transmissions were complete on the first attempt, which suggests ${firstOk >= first.length * 0.8 ? 'you understood the instructions well' : 'some instructions were not fully understood'}.` },
-    { dim: 'Interactions', note: log.some((l) => l.ev.sayAgain) ? 'You asked for a repeat with "say again" — an appropriate way to resolve uncertainty.' : `You completed ${steps} exchange${steps === 1 ? '' : 's'} with ${log.length - first.length} corrected attempt${log.length - first.length === 1 ? '' : 's'}. Remember you can always ask the controller to "say again".` },
+    { dim: t('engine.atc.dim.Pronunciation'), note: spoken.length
+      ? (avgConf !== null ? t('engine.atc.fb.pronSpokenConf', { pct: fmtPct(avgConf / 100) }) : t('engine.atc.fb.pronSpoken'))
+      : t('engine.atc.fb.pronTyped') },
+    { dim: t('engine.atc.dim.Structure'), note: notes === 0 ? t('engine.atc.fb.structOk') : t('engine.atc.fb.structIssues', { n: notes }) },
+    { dim: t('engine.atc.dim.Vocabulary'), note: t('engine.atc.fb.vocab', { found: items.f, total: items.t, pct: fmtPct(items.t ? items.f / items.t : 0) }) },
+    { dim: t('engine.atc.dim.Fluency'), note: wpm !== null ? t('engine.atc.fb.fluency', { wpm }) : t('engine.atc.fb.fluencyTyped') },
+    { dim: t('engine.atc.dim.Comprehension'), note: t(firstOk >= first.length * 0.8 ? 'engine.atc.fb.compGood' : 'engine.atc.fb.compWeak', { ok: firstOk, total }) },
+    { dim: t('engine.atc.dim.Interactions'), note: log.some((l) => l.ev.sayAgain) ? t('engine.atc.fb.sayAgain')
+      : t('engine.atc.fb.interactions', { exchanges: t('engine.atc.fb.exchanges', { n: steps }), corrections: t('engine.atc.fb.corrections', { n: corrected }) }) },
   ];
 }

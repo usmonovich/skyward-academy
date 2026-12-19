@@ -4,6 +4,9 @@ import type { GameAircraft } from '../types';
 import { buildAircraft, disposeAircraft, type BuiltAircraft } from './build';
 import { partsFor, type PartId } from './parts';
 import { Btn, Chip, Icon } from '../components/ui';
+import { t, useLocale } from '../i18n/core';
+import { lzAircraft } from '../i18n/content';
+import { lzUnit } from '../i18n/units';
 
 interface Controls { zoom(factor: number): void; reset(): void; auto(on: boolean): void; highlight(id: PartId | null): void }
 interface Props { aircraft: GameAircraft; color: string; reducedMotion: boolean; unlockXp?: number; onClose(): void }
@@ -22,7 +25,10 @@ export default function Hangar3D({ aircraft, color, reducedMotion, unlockXp, onC
   const [selected, setSelected] = useState<PartId | null>(null);
   const [failed, setFailed] = useState(false);
   const [auto, setAuto] = useState(!reducedMotion);
-  const parts = useMemo(() => partsFor(aircraft.kind, aircraft.highWing), [aircraft.kind, aircraft.highWing]);
+  const locale = useLocale();
+  // Display text in the current language; the 3D scene keeps using the aircraft's ids and numbers.
+  const ac = lzAircraft(aircraft);
+  const parts = useMemo(() => partsFor(aircraft.kind, aircraft.highWing), [aircraft.kind, aircraft.highWing, locale]); // eslint-disable-line react-hooks/exhaustive-deps
   const info = parts.find((p) => p.id === selected);
   const pick = useRef(setSelected);
   pick.current = setSelected;
@@ -34,7 +40,7 @@ export default function Hangar3D({ aircraft, color, reducedMotion, unlockXp, onC
     // A fresh canvas for every mount: a context that was released on unmount cannot be reused.
     const cv = document.createElement('canvas');
     cv.tabIndex = 0;
-    cv.setAttribute('aria-label', `Interactive 3D model of ${aircraft.name}. Drag to rotate, pinch or scroll to zoom, tap a component to learn about it. Arrow keys rotate and plus and minus zoom.`);
+    cv.setAttribute('aria-label', t('hangar.view.canvas', { name: lzAircraft(aircraft).name }));
     box.prepend(cv);
     let renderer: THREE.WebGLRenderer;
     try { renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true, alpha: true, powerPreference: 'low-power' }); } catch { cv.remove(); setFailed(true); return; }
@@ -166,36 +172,38 @@ export default function Hangar3D({ aircraft, color, reducedMotion, unlockXp, onC
 
   useEffect(() => { ctl.current?.highlight(selected); }, [selected, aircraft.id, color]);
   useEffect(() => { setSelected(null); }, [aircraft.id]);
+  // Keep the canvas description in the current language after a language switch (the canvas itself is not rebuilt).
+  useEffect(() => { stage.current?.querySelector('canvas')?.setAttribute('aria-label', t('hangar.view.canvas', { name: ac.name })); }, [locale, ac.name]);
   useEffect(() => { autoStart.current = auto; ctl.current?.auto(auto); }, [auto]);
 
   return (
-    <section className="card h3d" aria-label={`3D view of ${aircraft.name}`}>
+    <section className="card h3d" aria-label={t('hangar.view.section', { name: ac.name })}>
       <div className="card-head">
-        <div><h2>{aircraft.name}</h2><p className="small muted">{aircraft.cls} · game speed range {aircraft.minKt}–{aircraft.maxKt} kt</p></div>
-        <div className="row gap wrap">{unlockXp ? <Chip><Icon name="lock" size={12} /> Preview · unlocks at {unlockXp} XP</Chip> : null}<Btn small kind="ghost" icon="close" onClick={onClose}>Close 3D view</Btn></div>
+        <div><h2>{ac.name}</h2><p className="small muted">{t('hangar.view.specs', { cls: ac.cls, min: ac.minKt, max: ac.maxKt, unit: lzUnit('kt') })}</p></div>
+        <div className="row gap wrap">{unlockXp ? <Chip><Icon name="lock" size={12} /> {t('hangar.view.preview', { n: unlockXp })}</Chip> : null}<Btn small kind="ghost" icon="close" onClick={onClose}>{t('hangar.view.close')}</Btn></div>
       </div>
-      <p className="small">{aircraft.blurb}</p>
+      <p className="small">{ac.blurb}</p>
 
       <div className="h3d-stage" ref={stage}>
-        {failed && <div className="h3d-fallback" role="status"><Icon name="fly" size={28} /><p>The 3D view is not available on this device or browser. You can still read about every component below.</p></div>}
+        {failed && <div className="h3d-fallback" role="status"><Icon name="fly" size={28} /><p>{t('hangar.view.unavailable')}</p></div>}
         {!failed && (
-          <div className="h3d-tools" role="group" aria-label="3D view controls">
-            <button type="button" className="icon-btn" aria-label="Zoom in" onClick={() => ctl.current?.zoom(1 / 1.25)}>+</button>
-            <button type="button" className="icon-btn" aria-label="Zoom out" onClick={() => ctl.current?.zoom(1.25)}>−</button>
-            <button type="button" className="icon-btn" aria-label="Reset view" onClick={() => ctl.current?.reset()}><Icon name="refresh" size={18} /></button>
-            {!reducedMotion && <button type="button" className={`icon-btn${auto ? ' on' : ''}`} aria-pressed={auto} aria-label="Slowly turn the aircraft" onClick={() => setAuto(!auto)}><Icon name="play" size={18} /></button>}
+          <div className="h3d-tools" role="group" aria-label={t('hangar.view.controls')}>
+            <button type="button" className="icon-btn" aria-label={t('hangar.view.zoomIn')} onClick={() => ctl.current?.zoom(1 / 1.25)}>+</button>
+            <button type="button" className="icon-btn" aria-label={t('hangar.view.zoomOut')} onClick={() => ctl.current?.zoom(1.25)}>−</button>
+            <button type="button" className="icon-btn" aria-label={t('hangar.view.reset')} onClick={() => ctl.current?.reset()}><Icon name="refresh" size={18} /></button>
+            {!reducedMotion && <button type="button" className={`icon-btn${auto ? ' on' : ''}`} aria-pressed={auto} aria-label={t('hangar.view.turn')} onClick={() => setAuto(!auto)}><Icon name="play" size={18} /></button>}
           </div>
         )}
-        {!failed && <p className="h3d-hint small">Drag to rotate · pinch or scroll to zoom · tap a component</p>}
+        {!failed && <p className="h3d-hint small">{t('hangar.view.hint')}</p>}
       </div>
 
-      <div className="h3d-parts" role="group" aria-label="Aircraft components">
+      <div className="h3d-parts" role="group" aria-label={t('hangar.view.components')}>
         {parts.map((p) => <button key={p.id} type="button" className={`pill${selected === p.id ? ' on' : ''}`} aria-pressed={selected === p.id} onClick={() => setSelected(selected === p.id ? null : p.id)}>{p.name}</button>)}
       </div>
       <div className="h3d-info" role="status" aria-live="polite">
-        {info ? <><h3>{info.name}</h3><p><strong>What it is:</strong> {info.what}</p><p><strong>What it does:</strong> {info.why}</p></> : <p className="muted">Select a component, in the picture or from the list, to see what it is and what it does in flight.</p>}
+        {info ? <><h3>{info.name}</h3><p><strong>{t('hangar.view.whatIs')}</strong> {info.what}</p><p><strong>{t('hangar.view.whatDoes')}</strong> {info.why}</p></> : <p className="muted">{t('hangar.view.choose')}</p>}
       </div>
-      <p className="small muted">This is a simplified game model, not a specific real aircraft. Shapes, sizes and the speed range are for learning and play, not for flight planning.</p>
+      <p className="small muted">{t('hangar.view.disclaimer')}</p>
     </section>
   );
 }

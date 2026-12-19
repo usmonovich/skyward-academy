@@ -9,12 +9,18 @@ import { Btn, Chip, Icon, AircraftArt, More } from '../components/ui';
 import { MissionComplete } from '../components/MissionComplete';
 import { FlightReport } from '../components/FlightReport';
 import { BoosterBar } from '../components/BoosterBar';
-import { BOOSTERS, RING_STYLE, createGame, debrief, type BoosterView, type GameHandle, type Safe } from './engine';
+import { BOOSTERS, RING_STYLE, boosterBlurb, boosterName, createGame, debrief, ringBlurb, ringName, type BoosterKind, type BoosterView, type GameHandle, type RingKind, type Safe } from './engine';
 import { nextMission } from './browse';
-import { ENV_NOTES, WEATHER_NAME, WEATHER_NOTES, weatherEffects } from './weather';
-import { learningLine } from './objectives';
-import { PHASES, phasePlan, type PhaseId } from './phases';
+import { envNote, weatherEffects, weatherName, weatherNote } from './weather';
+import { learningBody } from './objectives';
+import { phaseName, phasePlan, type PhaseId } from './phases';
 import { ThrottleLever, TouchStick } from './TouchControls';
+import { t } from '../i18n/core';
+import { lzAircraft } from '../i18n/content';
+import { styleName, tierName } from '../i18n/names';
+
+/** Puts an element where a translated sentence has a {slot}, so a key name or bold word sits inside the whole sentence. */
+const slot = (text: string, name: string, el: React.ReactNode) => { const [a, b = ''] = text.split(`{${name}}`); return <>{a}{el}{b}</>; };
 
 type Phase = 'briefing' | 'flying' | 'paused' | 'debrief';
 type Orientation = { lock?: (o: string) => Promise<void>; unlock?: () => void };
@@ -189,76 +195,80 @@ export function FlightGame({ def, exitHref, nextHref, nextLabel }: { def: Missio
   const weatherOf = (m: MissionDef) => {
     const fx = weatherEffects(m.weather);
     const parts = [...fx.visual, ...fx.handling];
-    const line = `${parts.length ? parts.join(' · ') : WEATHER_NAME[m.env] ?? 'Clear'}${m.wind ? ' · gusts' : ''}${m.lateral ? ' · crosswind' : ''}`;
+    const line = [parts.length ? parts.join(' · ') : weatherName(m.env) || t('flight.game.clear'), m.wind && t('flight.game.gusts'), m.lateral && t('flight.game.crosswind')].filter(Boolean).join(' · ');
     return line.charAt(0).toUpperCase() + line.slice(1);
   };
-  const wxNote = def.weather?.tornado ? WEATHER_NOTES.tornado : def.weather?.storm || def.weather?.lightning ? WEATHER_NOTES.storm : def.weather?.fog && def.weather.fog >= 0.5 ? WEATHER_NOTES.fog : def.weather?.snow ? WEATHER_NOTES.snow : def.weather?.turbulence ? WEATHER_NOTES.turbulence : def.weather?.rain === 'heavy' ? WEATHER_NOTES.rain : null;
+  const wxNote = def.weather?.tornado ? weatherNote('tornado') : def.weather?.storm || def.weather?.lightning ? weatherNote('storm') : def.weather?.fog && def.weather.fog >= 0.5 ? weatherNote('fog') : def.weather?.snow ? weatherNote('snow') : def.weather?.turbulence ? weatherNote('turbulence') : def.weather?.rain === 'heavy' ? weatherNote('rain') : null;
   const wxFx = weatherEffects(def.weather);
+  const acText = lzAircraft(ac);
+  const scene = envNote(def.env);
 
   const content = (
     <div className={`game${full ? ' full' : ''}`} ref={rootRef} style={{ ['--hud-extra' as string]: def.lateral ? '52px' : '0px' }}>
       {!full && (
         <div className="game-bar">
-          <div><strong>{def.title}</strong> <Chip tone="navy">{def.tier}</Chip> <Chip>{def.style}</Chip>{assisted && <Chip tone="ok">Assisted</Chip>}</div>
+          <div><strong>{def.title}</strong> <Chip tone="navy">{tierName(def.tier)}</Chip> <Chip>{styleName(def.style)}</Chip>{assisted && <Chip tone="ok">{t('flight.game.assisted')}</Chip>}</div>
           <div className="row gap">
-            {canGoAround && <Btn small kind="accent" onClick={() => game.current?.goAround()}>Go around (G)</Btn>}
-            {phase === 'flying' && <Btn small kind="soft" icon="pause" onClick={pause}>Pause</Btn>}
-            {(phase === 'flying' || phase === 'paused') && <Btn small kind="soft" icon="refresh" onClick={start}>Restart</Btn>}
-            <Btn small kind="ghost" href={exitHref} icon="close">Exit</Btn>
+            {canGoAround && <Btn small kind="accent" onClick={() => game.current?.goAround()}>{t('flight.game.goAroundKey')}</Btn>}
+            {phase === 'flying' && <Btn small kind="soft" icon="pause" onClick={pause}>{t('flight.game.pause')}</Btn>}
+            {(phase === 'flying' || phase === 'paused') && <Btn small kind="soft" icon="refresh" onClick={start}>{t('flight.game.restart')}</Btn>}
+            <Btn small kind="ghost" href={exitHref} icon="close">{t('flight.game.exit')}</Btn>
           </div>
         </div>
       )}
 
       {!full && (phase === 'flying' || phase === 'paused') && boost && <BoosterBar view={boost} onUse={(i) => game.current?.activateBooster(i)} />}
       <div className="game-stage" ref={stageRef}>
-        <canvas ref={canvasRef} className="game-canvas" tabIndex={0} aria-label={`Flight mission: ${def.title}. Use the arrow keys or W A S D to fly.`} />
-        {p.settings.showFps && phase === 'flying' && fps && <div className="fps-readout" aria-hidden="true">{fps.fps} fps · worst frame {fps.worst} ms</div>}
+        <canvas ref={canvasRef} className="game-canvas" tabIndex={0} aria-label={t('flight.game.canvas', { title: def.title })} />
+        {p.settings.showFps && phase === 'flying' && fps && <div className="fps-readout" aria-hidden="true">{t('flight.game.fps', { fps: fps.fps, worst: fps.worst })}</div>}
         {message && phase === 'flying' && <div className="game-msg" role="status" aria-live="polite"><span className="instructor-dot" />{message}</div>}
 
         {phase === 'briefing' && (
           <div className="overlay">
             <div className="overlay-card brief">
               <div className="brief-top">
-                <div><p className="eyebrow">Preflight briefing · {def.tier}</p><h2>{def.title}</h2></div>
+                <div><p className="eyebrow">{t('flight.game.eyebrow', { tier: tierName(def.tier) })}</p><h2>{def.title}</h2></div>
                 <AircraftArt ac={ac} color={livery} width={150} />
               </div>
               <dl className="brief-facts">
-                <div><dt>Aircraft</dt><dd>{ac.name} <span className="muted">· {ac.cls}</span></dd></div>
-                <div><dt>Weather</dt><dd>{weatherOf(def)}</dd></div>
-                <div className="wide"><dt>Route</dt><dd className="route">{phasePlan(def).filter((x) => x !== 'preflight' && x !== 'complete').map((x, i) => <span key={x}>{i > 0 && <i aria-hidden="true">›</i>}{PHASES[x].name}</span>)}</dd></div>
-                <div className="wide"><dt>Objective</dt><dd>{def.objective}</dd></div>
-                <div><dt>Target time</dt><dd>{Math.floor(def.parTime / 60)}:{String(Math.round(def.parTime % 60)).padStart(2, '0')}</dd></div>
-                <div><dt>Reward</dt><dd>up to {def.xp + 75} XP</dd></div>
+                <div><dt>{t('flight.game.aircraft')}</dt><dd>{acText.name} <span className="muted">· {acText.cls}</span></dd></div>
+                <div><dt>{t('flight.game.weather')}</dt><dd>{weatherOf(def)}</dd></div>
+                <div className="wide"><dt>{t('flight.game.route')}</dt><dd className="route">{phasePlan(def).filter((x) => x !== 'preflight' && x !== 'complete').map((x, i) => <span key={x}>{i > 0 && <i aria-hidden="true">›</i>}{phaseName(x)}</span>)}</dd></div>
+                <div className="wide"><dt>{t('flight.game.objective')}</dt><dd>{def.objective}</dd></div>
+                <div><dt>{t('flight.game.targetTime')}</dt><dd>{Math.floor(def.parTime / 60)}:{String(Math.round(def.parTime % 60)).padStart(2, '0')}</dd></div>
+                <div><dt>{t('flight.game.reward')}</dt><dd>{t('flight.game.rewardValue', { xp: def.xp + 75 })}</dd></div>
               </dl>
-              <p className="brief-goal">{learningLine(def).replace(/^In the cockpit: /, '')}</p>
-              {wxNote && <p className="brief-wx" role="note"><strong>Weather:</strong> {wxNote}{wxFx.handling.length ? ` Changes the flight: ${wxFx.handling.join(', ')}.` : ' Visual only: the aircraft handles as in clear air.'}</p>}
+              <p className="brief-goal">{learningBody(def)}</p>
+              {wxNote && <p className="brief-wx" role="note"><strong>{t('flight.game.weatherLabel')}</strong> {wxNote} {wxFx.handling.length ? t('flight.game.wxChanges', { list: wxFx.handling.join(', ') }) : t('flight.game.wxVisual')}</p>}
               <div className="row gap wrap brief-actions">
-                <Btn kind="accent" icon="play" onClick={start}>Start mission</Btn>
-                {full && <Btn kind="ghost" icon="close" href={exitHref}>Back</Btn>}
-                <label className="check"><input type="checkbox" checked={assisted} onChange={(e) => actions.settings({ assisted: e.target.checked })} /> Assisted mode</label>
+                <Btn kind="accent" icon="play" onClick={start}>{t('flight.game.start')}</Btn>
+                {full && <Btn kind="ghost" icon="close" href={exitHref}>{t('flight.game.back')}</Btn>}
+                <label className="check"><input type="checkbox" checked={assisted} onChange={(e) => actions.settings({ assisted: e.target.checked })} /> {t('flight.game.assistedMode')}</label>
               </div>
-              {full && portrait && <p className="small rotate-tip">Tip: turn your phone sideways for a wider view of the route ahead.</p>}
-              <More label="Mission story" icon="book" className="inline"><p className="small">{def.briefing}</p>{ENV_NOTES[def.env] && <p className="small muted">Scene: {ENV_NOTES[def.env]}</p>}</More>
-              <More label="How to fly" icon="fly" className="inline" open={showHelp}>
+              {full && portrait && <p className="small rotate-tip">{t('flight.game.rotateTip')}</p>}
+              <More label={t('flight.game.story')} icon="book" className="inline"><p className="small">{def.briefing}</p>{scene && <p className="small muted">{t('flight.game.scene', { text: scene })}</p>}</More>
+              <More label={t('flight.game.howToFly')} icon="fly" className="inline" open={showHelp}>
                 <ul className="brief-help">
-                  {stickOn && <li>Touch: drag the joystick ({stickSide} thumb) up to climb, down to descend{def.lateral ? ', sideways for heading' : ''}. Slide the throttle lever to set power. Layout: Profile → Flight controls.</li>}
-                  {!stickOn && <li>Touch: drag on the screen to steer, or use the large buttons at the screen edges.</li>}
-                  <li><kbd>↑</kbd>/<kbd>W</kbd> climb · <kbd>↓</kbd>/<kbd>S</kbd> descend · <kbd>→</kbd>/<kbd>D</kbd> more thrust · <kbd>←</kbd>/<kbd>A</kbd> less thrust · <kbd>Space</kbd> hold level · <kbd>P</kbd> pause</li>
-                  {def.lateral && <li><kbd>Q</kbd>/<kbd>E</kbd> or the heading control: hold a correction against the sideways wind.</li>}
-                  {def.landing && !def.goAround && <li>Approach: two white and two red slope lights means on the glide path. Not stable? Press <kbd>G</kbd> or Go around and fly the approach again (twice at most).</li>}
-                  <li>Fly through the rings, avoid hazards, reach the finish. Three contacts end the mission.</li>
+                  {stickOn && <li>{t(def.lateral ? 'flight.game.helpStickHeading' : 'flight.game.helpStick', { thumb: t(stickSide === 'left' ? 'flight.game.thumbLeft' : 'flight.game.thumbRight') })}</li>}
+                  {!stickOn && <li>{t('flight.game.helpButtons')}</li>}
+                  <li>
+                    <kbd>↑</kbd>/<kbd>W</kbd> {t('flight.game.keys.climb')} · <kbd>↓</kbd>/<kbd>S</kbd> {t('flight.game.keys.descend')} · <kbd>→</kbd>/<kbd>D</kbd> {t('flight.game.keys.more')} · <kbd>←</kbd>/<kbd>A</kbd> {t('flight.game.keys.less')} · <kbd>{t('flight.game.keys.space')}</kbd> {t('flight.game.keys.level')} · <kbd>P</kbd> {t('flight.game.keys.pause')}
+                  </li>
+                  {def.lateral && <li><kbd>Q</kbd>/<kbd>E</kbd> {t('flight.game.helpLateral')}</li>}
+                  {def.landing && !def.goAround && <li>{slot(t('flight.game.helpApproach'), 'key', <kbd>G</kbd>)}</li>}
+                  <li>{t('flight.game.helpRings')}</li>
                 </ul>
               </More>
-              <More label="Rings and boosters" icon="star" className="inline">
+              <More label={t('flight.game.ringsBoosters')} icon="star" className="inline">
                 <ul className="guide-list">
-                  {Object.values(RING_STYLE).map((r) => <li key={r.name}><i className="guide-dot" style={{ background: r.color }} /> <strong>{r.name}.</strong> {r.blurb}</li>)}
+                  {(Object.keys(RING_STYLE) as RingKind[]).map((k) => <li key={k}><i className="guide-dot" style={{ background: RING_STYLE[k].color }} /> <strong>{ringName(k)}.</strong> {ringBlurb(k)}</li>)}
                 </ul>
-                <p className="small"><strong>Boosters</strong> are arcade power-ups, not real aircraft systems. Tap one (or press 1 to 3) to use it; two at a time at most.</p>
+                <p className="small">{slot(t('flight.game.boostersNote'), 'b', <strong>{t('flight.game.boostersWord')}</strong>)}</p>
                 <ul className="guide-list">
-                  {Object.values(BOOSTERS).map((b) => <li key={b.name}><i className="guide-dot" style={{ background: b.color }} /> <strong>{b.name}.</strong> {b.blurb}</li>)}
+                  {(Object.keys(BOOSTERS) as BoosterKind[]).map((k) => <li key={k}><i className="guide-dot" style={{ background: BOOSTERS[k].color }} /> <strong>{boosterName(k)}.</strong> {boosterBlurb(k)}</li>)}
                 </ul>
               </More>
-              <p className="small muted">{def.style === 'Arcade' ? 'Simplified arcade game.' : 'Simplified educational simulation.'} Not flight training; speeds and handling are not real aircraft values.{full && !fsOk ? ' This browser keeps its own toolbar.' : ''}</p>
+              <p className="small muted">{t(def.style === 'Arcade' ? 'flight.game.arcade' : 'flight.game.edu')} {t('flight.game.notTraining')}{full && !fsOk ? ` ${t('flight.game.toolbar')}` : ''}</p>
             </div>
           </div>
         )}
@@ -266,8 +276,8 @@ export function FlightGame({ def, exitHref, nextHref, nextLabel }: { def: Missio
         {phase === 'paused' && (
           <div className="overlay">
             <div className="overlay-card narrow">
-              <h2>Paused</h2>
-              <div className="row gap wrap"><Btn kind="accent" icon="play" onClick={resume}>Resume</Btn><Btn kind="soft" icon="refresh" onClick={start}>Restart</Btn><Btn kind="ghost" href={exitHref}>Exit mission</Btn></div>
+              <h2>{t('flight.game.paused')}</h2>
+              <div className="row gap wrap"><Btn kind="accent" icon="play" onClick={resume}>{t('flight.game.resume')}</Btn><Btn kind="soft" icon="refresh" onClick={start}>{t('flight.game.restart')}</Btn><Btn kind="ghost" href={exitHref}>{t('flight.game.exitMission')}</Btn></div>
             </div>
           </div>
         )}
@@ -275,12 +285,12 @@ export function FlightGame({ def, exitHref, nextHref, nextLabel }: { def: Missio
         {phase === 'debrief' && result && !result.success && (
           <div className="overlay">
             <div className="overlay-card">
-              <Chip tone="warn">Mission not completed</Chip>
-              <h2>Let's try that again</h2>
+              <Chip tone="warn">{t('flight.game.notCompleted')}</Chip>
+              <h2>{t('flight.game.tryAgain')}</h2>
               <FlightReport def={def} result={result} compact />
               <div className="row gap wrap">
-                <Btn kind="accent" icon="refresh" onClick={start}>Retry mission</Btn>
-                <Btn kind="ghost" href={exitHref}>Exit</Btn>
+                <Btn kind="accent" icon="refresh" onClick={start}>{t('flight.game.retry')}</Btn>
+                <Btn kind="ghost" href={exitHref}>{t('flight.game.exit')}</Btn>
               </div>
             </div>
           </div>
@@ -297,50 +307,50 @@ export function FlightGame({ def, exitHref, nextHref, nextLabel }: { def: Missio
               {!def.energy && <ThrottleLever key={`thr-${run}`} side={stickSide === 'left' ? 'right' : 'left'} read={readThr} onSet={(v) => game.current?.setThrottle(v)} />}
             </>
           ) : (<>
-          <div className="tc tc-left" role="group" aria-label="Pitch controls">
-            <button type="button" className="tc-btn" aria-label="Climb" {...hold({ y: -1 })}><Icon name="up" size={36} /></button>
-            <button type="button" className="tc-btn" aria-label="Descend" {...hold({ y: 1 })}><Icon name="down" size={36} /></button>
+          <div className="tc tc-left" role="group" aria-label={t('flight.game.pitchControls')}>
+            <button type="button" className="tc-btn" aria-label={t('flight.game.climb')} {...hold({ y: -1 })}><Icon name="up" size={36} /></button>
+            <button type="button" className="tc-btn" aria-label={t('flight.game.descend')} {...hold({ y: 1 })}><Icon name="down" size={36} /></button>
           </div>
-          <div className="tc tc-right" role="group" aria-label="Thrust controls">
-            <button type="button" className="tc-btn" aria-label="More thrust" {...hold({ x: 1 })}><Icon name="plus" size={32} /><span>Thrust</span></button>
-            <button type="button" className="tc-btn" aria-label="Less thrust" {...hold({ x: -1 })}><b aria-hidden="true">−</b><span>Thrust</span></button>
+          <div className="tc tc-right" role="group" aria-label={t('flight.game.thrustControls')}>
+            <button type="button" className="tc-btn" aria-label={t('flight.game.moreThrust')} {...hold({ x: 1 })}><Icon name="plus" size={32} /><span>{t('flight.game.thrust')}</span></button>
+            <button type="button" className="tc-btn" aria-label={t('flight.game.lessThrust')} {...hold({ x: -1 })}><b aria-hidden="true">−</b><span>{t('flight.game.thrust')}</span></button>
           </div>
           {def.lateral && (
-            <div className="tc-center" role="group" aria-label="Heading controls">
-              <button type="button" className="tc-hdg" aria-label="Heading left" {...hold({ h: -1 })}>◀ HDG</button>
-              <button type="button" className="tc-hdg" aria-label="Heading right" {...hold({ h: 1 })}>HDG ▶</button>
+            <div className="tc-center" role="group" aria-label={t('flight.game.headingControls')}>
+              <button type="button" className="tc-hdg" aria-label={t('flight.game.headingLeft')} {...hold({ h: -1 })}>{t('flight.game.hdgLeft')}</button>
+              <button type="button" className="tc-hdg" aria-label={t('flight.game.headingRight')} {...hold({ h: 1 })}>{t('flight.game.hdgRight')}</button>
             </div>
           )}
           </>)}
-          {canGoAround && <button type="button" className={`ga-call ${stickOn ? (stickSide === 'left' ? 'right' : 'left') : 'center'}`} onClick={() => game.current?.goAround()}>Go around</button>}
-          <div className="game-actions" role="group" aria-label="Game controls">
-            <button type="button" className="ga-btn" aria-label="Pause" onClick={pause}><Icon name="pause" size={22} /></button>
-            <button type="button" className="ga-btn" aria-label="Restart mission" onClick={start}><Icon name="refresh" size={22} /></button>
-            {fsOk && <button type="button" className="ga-btn" aria-label={isFs ? 'Leave full screen' : 'Enter full screen'} aria-pressed={isFs} onClick={toggleFs}><span aria-hidden="true">{isFs ? '⤡' : '⤢'}</span></button>}
-            <a className="ga-btn" aria-label="Exit mission" href={`#/${exitHref}`} onClick={() => audio.sfx('click')}><Icon name="close" size={22} /></a>
+          {canGoAround && <button type="button" className={`ga-call ${stickOn ? (stickSide === 'left' ? 'right' : 'left') : 'center'}`} onClick={() => game.current?.goAround()}>{t('flight.game.goAround')}</button>}
+          <div className="game-actions" role="group" aria-label={t('flight.game.gameControls')}>
+            <button type="button" className="ga-btn" aria-label={t('flight.game.pause')} onClick={pause}><Icon name="pause" size={22} /></button>
+            <button type="button" className="ga-btn" aria-label={t('flight.game.restartMission')} onClick={start}><Icon name="refresh" size={22} /></button>
+            {fsOk && <button type="button" className="ga-btn" aria-label={t(isFs ? 'flight.game.leaveFs' : 'flight.game.enterFs')} aria-pressed={isFs} onClick={toggleFs}><span aria-hidden="true">{isFs ? '⤡' : '⤢'}</span></button>}
+            <a className="ga-btn" aria-label={t('flight.game.exitMission')} href={`#/${exitHref}`} onClick={() => audio.sfx('click')}><Icon name="close" size={22} /></a>
           </div>
         </>
       )}
 
       {!full && phase === 'flying' && (
-        <div className="touch-controls" aria-label="Touch flight controls">
-          <button type="button" className="touch-btn" aria-label="Less thrust" {...hold({ x: -1 })}>− Thrust</button>
-          <button type="button" className="touch-btn" aria-label="Climb" {...hold({ y: -1 })}><Icon name="up" /> Climb</button>
-          <button type="button" className="touch-btn" aria-label="Descend" {...hold({ y: 1 })}><Icon name="down" /> Descend</button>
-          <button type="button" className="touch-btn" aria-label="More thrust" {...hold({ x: 1 })}>+ Thrust</button>
-          {def.lateral && <button type="button" className="touch-btn" aria-label="Heading left" {...hold({ h: -1 })}>◀ Heading</button>}
-          {def.lateral && <button type="button" className="touch-btn" aria-label="Heading right" {...hold({ h: 1 })}>Heading ▶</button>}
+        <div className="touch-controls" aria-label={t('flight.game.touchControls')}>
+          <button type="button" className="touch-btn" aria-label={t('flight.game.lessThrust')} {...hold({ x: -1 })}>{t('flight.game.lessThrustBtn')}</button>
+          <button type="button" className="touch-btn" aria-label={t('flight.game.climb')} {...hold({ y: -1 })}><Icon name="up" /> {t('flight.game.climb')}</button>
+          <button type="button" className="touch-btn" aria-label={t('flight.game.descend')} {...hold({ y: 1 })}><Icon name="down" /> {t('flight.game.descend')}</button>
+          <button type="button" className="touch-btn" aria-label={t('flight.game.moreThrust')} {...hold({ x: 1 })}>{t('flight.game.moreThrustBtn')}</button>
+          {def.lateral && <button type="button" className="touch-btn" aria-label={t('flight.game.headingLeft')} {...hold({ h: -1 })}>{t('flight.game.headingLeftBtn')}</button>}
+          {def.lateral && <button type="button" className="touch-btn" aria-label={t('flight.game.headingRight')} {...hold({ h: 1 })}>{t('flight.game.headingRightBtn')}</button>}
         </div>
       )}
-      {!full && <p className="rotate-hint small muted">Tip: rotate your device to landscape for a larger flight view.</p>}
+      {!full && <p className="rotate-hint small muted">{t('flight.game.rotateHint')}</p>}
 
       {phase === 'debrief' && result?.success && (
         <MissionComplete def={def} result={result} gained={gained} prevBest={prevBest} reducedMotion={reducedMotion} lines={debrief(def, result)}
           actions={<>
-            {nextHref && <Btn kind="accent" href={nextHref} icon="arrow">{nextLabel ?? 'Continue'}</Btn>}
-            {(() => { const nx = nextMission(allMissions(), p, def.id); return nx ? <Btn kind="soft" href={`fly/${nx.id}`} icon="fly">Next: {nx.title}</Btn> : null; })()}
-            <Btn kind="soft" icon="refresh" onClick={start}>Fly again</Btn>
-            <Btn kind="ghost" href="">Back to Dashboard</Btn>
+            {nextHref && <Btn kind="accent" href={nextHref} icon="arrow">{nextLabel ?? t('flight.game.continue')}</Btn>}
+            {(() => { const nx = nextMission(allMissions(), p, def.id); return nx ? <Btn kind="soft" href={`fly/${nx.id}`} icon="fly">{t('flight.game.next', { title: nx.title })}</Btn> : null; })()}
+            <Btn kind="soft" icon="refresh" onClick={start}>{t('flight.game.flyAgain')}</Btn>
+            <Btn kind="ghost" href="">{t('flight.game.dashboard')}</Btn>
           </>} />
       )}
     </div>
