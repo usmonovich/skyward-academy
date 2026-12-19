@@ -42,25 +42,33 @@ async function fly(id, w, h, waits, graphics = 'realistic', skip = false, pvOff 
 const list = process.argv.slice(2).filter((a) => !a.startsWith('land:'));
 const lands = process.argv.slice(2).filter((a) => a.startsWith('land:')).map((a) => a.slice(5));
 async function hangar(n) {
-  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
   page.on('pageerror', (e) => log.push(`hangar pageerror: ${e.message}`));
-  await page.goto(BASE + '#/fly'); await page.waitForTimeout(2500);
+  await page.goto(BASE + '#/'); await page.waitForTimeout(1500);
+  await page.evaluate(({ seed }) => {
+    const r = JSON.parse(localStorage.getItem('skyward.v1') || 'null') || { active: 'pv', profiles: { pv: { id: 'pv', name: 'Preview', guest: true, created: Date.now(), xp: 0, lessons: {}, english: {}, settings: {} } } };
+    const p = r.profiles[r.active]; p.settings = p.settings || {}; p.seenTutorial = true; p.settings.quality = 'high';
+    for (const l of seed.lessons) p.lessons[l] = { passed: true, best: 100, attempts: 1 };
+    localStorage.setItem('skyward.v1', JSON.stringify(r));
+  }, { seed });
+  await page.goto(BASE + '#/fly'); await page.reload(); await page.waitForTimeout(2500);
   for (let k = 0; k < 3; k++) { const g = page.getByRole('button', { name: /Continue as guest/ }); if (await g.count()) { await g.first().click().catch(() => {}); await page.waitForTimeout(600); } }
-  const b = page.getByRole('button', { name: /View in 3D/ });
-  log.push(`hangar buttons ${await b.count()}`);
-  for (let i = 0; i < n; i++) {
-    await b.nth(i).click({ timeout: 10000 }).catch((e) => log.push(`hangar click ${i}: ${e.message}`));
-    await page.waitForTimeout(6000);
+  for (const i of [0, 2, 5]) {
+    const b = page.getByRole('button', { name: /View in 3D/ }).nth(i);
+    await b.scrollIntoViewIfNeeded().catch(() => {});
+    await b.click({ timeout: 10000 }).catch((e) => log.push(`hangar click ${i}: ${e.message.slice(0, 80)}`));
+    await page.waitForTimeout(2500);
+    const cv = page.locator('canvas').first(); await cv.scrollIntoViewIfNeeded().catch(() => {});
+    await page.waitForTimeout(5000);
     await page.screenshot({ timeout: 90000, path: `shots/hangar-${i}.png` });
-    await page.keyboard.press('Escape'); await page.waitForTimeout(800);
-    const close = page.getByRole('button', { name: /Close/ }); if (await close.count()) { await close.first().click().catch(() => {}); await page.waitForTimeout(800); }
+    const close = page.getByRole('button', { name: /Close 3D view/ }); if (await close.count()) { await close.first().click().catch(() => {}); await page.waitForTimeout(800); }
   }
   await page.close();
 }
 try { await hangar(3); } catch (e) { log.push(`hangar failed: ${e.message}`); }
-for (const id of ['m-phys-lift', 'w-hurricane-diversion']) {
+for (const id of []) {
   try { await fly(id, 1280, 720, [2000]); } catch (e) { log.push(`${id} failed: ${e.message}`); }
 }
-try { await fly('w-storm-landing', 1280, 720, [1200], 'realistic', 'land'); } catch (e) { log.push(`land failed: ${e.message}`); }
+try { }  catch (e) { log.push(`land failed: ${e.message}`); }
 writeFileSync('shots/log.txt', log.join('\n'));
 await browser.close();
