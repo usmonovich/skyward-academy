@@ -1,7 +1,7 @@
 {
   "name": "Skyward Academy",
   "short_name": "Skyward",
-  "description": "An aviation learning game. Learn. Fly. Advance.",
+  "description": "An aviation learning game in English and Russian. Learn. Fly. Advance. · Авиационная обучающая игра на английском и русском языках.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
