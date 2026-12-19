@@ -759,22 +759,24 @@ export function createWorld3D(overlay: HTMLCanvasElement, setup: WorldSetup): Wo
     const prof: THREE.Vector2[] = []; for (let i = 0; i <= 24; i++) { const f2 = i / 24; prof.push(new THREE.Vector2(24 + 330 * Math.pow(f2, 2.4) + 10 * Math.sin(f2 * 9), f2 * H)); }
     for (let layer = 0; layer < 2; layer++) {
       const tx = keep(canvasTex(256, 256, (c) => {
-        c.clearRect(0, 0, 256, 256);
+        // A dark, dense column (darker than the storm sky behind it) with lighter and darker swirling bands.
+        c.fillStyle = layer ? 'rgba(70,66,62,0.45)' : 'rgba(34,36,40,0.88)'; c.fillRect(0, 0, 256, 256);
         for (let i = 0; i < 140; i++) {
           const x = hash2(i, 61 + layer) * 256; const y = hash2(i, 62 + layer) * 256; const wdt = 20 + hash2(i, 63) * 70;
-          c.strokeStyle = `rgba(${layer ? 120 : 90},${layer ? 116 : 92},${layer ? 112 : 98},${0.25 + hash2(i, 64) * 0.4})`; c.lineWidth = 3 + hash2(i, 65) * 9;
+          const light = hash2(i, 66) > 0.5;
+          c.strokeStyle = light ? `rgba(128,124,120,${0.35 + hash2(i, 64) * 0.4})` : `rgba(18,19,22,${0.4 + hash2(i, 64) * 0.4})`; c.lineWidth = 3 + hash2(i, 65) * 9;
           for (const ox of [-256, 0, 256]) { c.beginPath(); c.moveTo(x + ox, y); c.bezierCurveTo(x + ox + wdt * 0.3, y - 12, x + ox + wdt * 0.7, y + 12, x + ox + wdt, y - 4); c.stroke(); }
         }
       }));
       tx.wrapS = tx.wrapT = THREE.RepeatWrapping; tx.repeat.set(3, 4); funnelTex.push(tx);
-      const fm = new THREE.Mesh(keep(new THREE.LatheGeometry(prof, 40)), keep(new THREE.MeshStandardMaterial({ map: tx, alphaMap: tx, transparent: true, depthWrite: false, side: THREE.DoubleSide, color: layer ? '#8d8a86' : '#5d6066', roughness: 1 })));
+      const fm = new THREE.Mesh(keep(new THREE.LatheGeometry(prof, 40)), keep(new THREE.MeshStandardMaterial({ map: tx, transparent: true, depthWrite: false, side: THREE.DoubleSide, color: '#ffffff', roughness: 1 })));
       fm.scale.setScalar(layer ? 1.08 : 1); fm.renderOrder = 2; funnel.add(fm);
     }
     const dust = new THREE.Mesh(keep(new THREE.SphereGeometry(1, 20, 10)), keep(new THREE.MeshStandardMaterial({ color: '#7a6a58', transparent: true, opacity: 0.55, depthWrite: false, roughness: 1 })));
     dust.scale.set(150, 60, 150); funnel.add(dust);
     const wall = new THREE.Mesh(keep(new THREE.SphereGeometry(1, 24, 10)), keep(new THREE.MeshStandardMaterial({ color: '#3d4148', roughness: 1 })));
     wall.scale.set(900, 160, 700); wall.position.y = H + 60; funnel.add(wall);
-    const tz = -420 - Math.abs(setup.tornado.lat) * 7;
+    const tz = -380 - Math.abs(setup.tornado.lat) * 4;
     funnel.position.set(setup.tornado.x, heightAt(tc, setup.tornado.x, tz), tz);
     scene.add(funnel);
   }
