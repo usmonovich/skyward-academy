@@ -616,7 +616,9 @@ export function createWorld3D(overlay: HTMLCanvasElement, setup: WorldSetup): Wo
   let rabbit: THREE.Mesh | null = null; let alsStart = 0;
   if (setup.approach) {
     const [a, b] = setup.approach;
-    const lamp = (x: number, z: number, r: number, mat: THREE.Material, y = 4) => { const m = new THREE.Mesh(alsGeo, mat); m.position.set(x, y, z); m.scale.setScalar(r); statics.add(m); return m; };
+    // Lamps and poles are collected and drawn as a few instanced meshes (one draw call each).
+    const lampPts: { x: number; y: number; z: number; r: number; red: boolean }[] = []; const polePts: { x: number; y: number; h: number }[] = [];
+    const lamp = (x: number, z: number, r: number, mat: THREE.Material, y = 4) => { lampPts.push({ x, y, z, r, red: mat === red }); };
     const alsGeo = keep(new THREE.SphereGeometry(1, 10, 8));
     const white = keep(new THREE.MeshBasicMaterial({ color: lowLight ? '#fff6dc' : '#f4f1e6', toneMapped: !lowLight }));
     const red = keep(new THREE.MeshBasicMaterial({ color: lowLight ? '#ff4030' : '#c9b3ad', toneMapped: !lowLight }));
@@ -625,11 +627,21 @@ export function createWorld3D(overlay: HTMLCanvasElement, setup: WorldSetup): Wo
     alsStart = a - 60;
     for (let x = a - 60, i = 0; x > a - 900; x -= 60, i++) {
       const gy = Math.max(0, heightAt(tc, x, 0)); const yy = gy + 4 + i * 0.6;
-      const pole = new THREE.Mesh(poleG, poleM); pole.position.set(x, gy, 0); pole.scale.set(1, yy - gy, 1); statics.add(pole);
+      polePts.push({ x, y: gy, h: yy - gy });
       for (let z = -12; z <= 12; z += 6) lamp(x, z, lowLight ? 2.8 : 1.6, white, yy);
       if (i === 4) for (let z = -66; z <= 66; z += 8) if (Math.abs(z) > 14) lamp(x, z, lowLight ? 2.6 : 1.5, white, yy);
       if (i < 3) for (const z of [-24, 24]) lamp(x, z, lowLight ? 2.4 : 1.4, red, yy);
     }
+    const m4a = new THREE.Matrix4(); const qa = new THREE.Quaternion(); const va = new THREE.Vector3(); const sa = new THREE.Vector3();
+    for (const isRed of [false, true]) {
+      const pts = lampPts.filter((p) => p.red === isRed);
+      const im = new THREE.InstancedMesh(alsGeo, isRed ? red : white, pts.length);
+      pts.forEach((p, i) => { m4a.compose(va.set(p.x, p.y, p.z), qa, sa.setScalar(p.r)); im.setMatrixAt(i, m4a); });
+      statics.add(im);
+    }
+    const poles = new THREE.InstancedMesh(poleG, poleM, polePts.length);
+    polePts.forEach((p, i) => { m4a.compose(va.set(p.x, p.y, 0), qa, sa.set(1, Math.max(0.1, p.h), 1)); poles.setMatrixAt(i, m4a); });
+    statics.add(poles);
     // The running "rabbit" flash that races towards the threshold.
     rabbit = new THREE.Mesh(alsGeo, keep(new THREE.MeshBasicMaterial({ color: '#ffffff', toneMapped: false, transparent: true, opacity: 0.95 }))); rabbit.scale.setScalar(5); statics.add(rabbit);
     // Runway numbers, read from the approach end and from the far end.
