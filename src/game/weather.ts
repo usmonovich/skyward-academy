@@ -11,7 +11,7 @@ function lazyText<K extends string>(keys: readonly K[], text: (k: K) => string):
 }
 
 /** Environments that are dim enough that runway lights and aircraft lights are drawn. */
-export const isLowLight = (env: EnvId): boolean => env === 'night' || env === 'rain' || env === 'overcast' || env === 'sunset';
+export const isLowLight = (env: EnvId): boolean => env === 'night' || env === 'rain' || env === 'overcast' || env === 'sunset' || env === 'city';
 export const isNight = (env: EnvId): boolean => env === 'night';
 
 export const cloudColor = (env: EnvId): string => {
@@ -25,8 +25,8 @@ export const cloudColor = (env: EnvId): string => {
 };
 
 /** What each new environment is for, shown in the briefing. */
-type NotedEnv = 'overcast' | 'rain' | 'night' | 'golden' | 'arctic';
-const NOTED_ENVS: NotedEnv[] = ['overcast', 'rain', 'night', 'golden', 'arctic'];
+type NotedEnv = 'overcast' | 'rain' | 'night' | 'golden' | 'arctic' | 'city' | 'canyon';
+const NOTED_ENVS: NotedEnv[] = ['overcast', 'rain', 'night', 'golden', 'arctic', 'city', 'canyon'];
 export const envNote = (env: EnvId): string | undefined => ((NOTED_ENVS as EnvId[]).includes(env) ? t(`phases.env.${env as NotedEnv}`) : undefined);
 export const ENV_NOTES: Partial<Record<EnvId, string>> = lazyText(NOTED_ENVS, (env) => t(`phases.env.${env}`));
 
@@ -91,7 +91,7 @@ export function drawTrail(ctx: CanvasRenderingContext2D, pts: { x: number; y: nu
 }
 
 /** Short weather line for the preflight briefing. */
-const ENV_IDS: EnvId[] = ['sky', 'countryside', 'mountains', 'coast', 'desert', 'sunset', 'airfield', 'highalt', 'overcast', 'rain', 'night', 'golden', 'arctic'];
+const ENV_IDS: EnvId[] = ['sky', 'countryside', 'mountains', 'coast', 'desert', 'sunset', 'airfield', 'highalt', 'overcast', 'rain', 'night', 'golden', 'arctic', 'city', 'canyon'];
 export const weatherName = (env: EnvId): string => t(`phases.weather.${env}`);
 export const WEATHER_NAME: Record<EnvId, string> = lazyText(ENV_IDS, weatherName);
 
@@ -112,8 +112,8 @@ export function drawPrecip(ctx: CanvasRenderingContext2D, w: WeatherDef | undefi
       ctx.strokeStyle = `rgba(214,226,242,${L.a})`; ctx.lineWidth = L.lw; ctx.beginPath();
       const n = Math.floor(total / 3);
       for (let i = 0; i < n; i++) {
-        const sp = (560 + (i % 5) * 70) * L.k; const slant = (w.rain === 'heavy' ? 9 : 5) * L.k;
-        const x = ((i * 131 + li * 47 - t * 140 * L.k * (still ? 0 : 1)) % (wd + 60) + wd + 60) % (wd + 60) - 30;
+        const sp = (560 + (i % 5) * 70) * L.k; const slant = (w.hurricane ? 26 : w.rain === 'heavy' ? 9 : 5) * L.k;
+        const x = ((i * 131 + li * 47 - t * (w.hurricane ? 420 : 140) * L.k * (still ? 0 : 1)) % (wd + 60) + wd + 60) % (wd + 60) - 30;
         const y = ((i * 71 + li * 29 + t * sp * (still ? 0 : 1)) % (groundY + 40));
         ctx.moveTo(x, y); ctx.lineTo(x - slant, y + L.len);
       }
@@ -125,7 +125,7 @@ export function drawPrecip(ctx: CanvasRenderingContext2D, w: WeatherDef | undefi
     ctx.fillStyle = 'rgba(255,255,255,0.85)';
     for (let i = 0; i < n; i++) {
       const depth = 0.5 + (i % 3) * 0.25;
-      const x = ((i * 97 - t * 50 * depth * (still ? 0 : 1) + Math.sin(t * 1.3 + i) * 12 * (still ? 0 : 1)) % (wd + 20) + wd + 20) % (wd + 20) - 10;
+      const x = ((i * 97 - t * (w.hurricane ? 260 : 50) * depth * (still ? 0 : 1) + Math.sin(t * 1.3 + i) * 12 * (still ? 0 : 1)) % (wd + 20) + wd + 20) % (wd + 20) - 10;
       const y = ((i * 53 + t * 60 * depth * (still ? 0 : 1)) % (groundY + 20));
       ctx.beginPath(); ctx.arc(x, y, 1.2 + depth * 1.4, 0, 6.3); ctx.fill();
     }
@@ -191,8 +191,14 @@ export function drawLightning(ctx: CanvasRenderingContext2D, flash: number, bolt
  * `near` (0..1) is how close it is beside the track: farther away it is smaller and hazier. A clearly marked danger area
  * surrounds the base. This is a game approximation of a hazard to stay away from, not a model of a real tornado.
  */
-export function drawTornado(ctx: CanvasRenderingContext2D, sx: number, groundY: number, top: number, t: number, near: number, still: boolean): void {
+export function drawTornado(ctx: CanvasRenderingContext2D, sx: number, groundY: number, top: number, t: number, near: number, still: boolean, markerOnly = false): void {
   const s = 0.55 + near * 0.6; const alpha = 0.55 + near * 0.4; const spin = still ? 0 : t;
+  if (markerOnly) {
+    // The 3D view draws the funnel itself; only the danger area is marked here.
+    ctx.save(); ctx.setLineDash([8, 8]); ctx.strokeStyle = 'rgba(239,68,68,0.95)'; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.ellipse(sx, groundY - 6, 125 * s, 17 * s, 0, 0, 6.3); ctx.stroke(); ctx.restore();
+    return;
+  }
   const top0 = top + 26; const N = 24;
   const edge = (f: number) => ({ y: top0 + f * (groundY - top0), half: (80 - 68 * Math.pow(f, 0.6)) * s, sway: Math.sin(f * 3 + spin * 0.8) * 18 * s * f });
   ctx.save();
@@ -232,9 +238,9 @@ export function drawTornado(ctx: CanvasRenderingContext2D, sx: number, groundY: 
 }
 
 /** Plain-language notes on each kind of weather, for the briefing. */
-export type WeatherNoteKind = 'storm' | 'tornado' | 'fog' | 'turbulence' | 'rain' | 'snow';
+export type WeatherNoteKind = 'storm' | 'tornado' | 'fog' | 'turbulence' | 'rain' | 'snow' | 'hurricane';
 export const weatherNote = (kind: WeatherNoteKind): string => t(`phases.note.${kind}`);
-export const WEATHER_NOTES: Readonly<Record<WeatherNoteKind, string>> = lazyText(['storm', 'tornado', 'fog', 'turbulence', 'rain', 'snow'], weatherNote);
+export const WEATHER_NOTES: Readonly<Record<WeatherNoteKind, string>> = lazyText(['storm', 'tornado', 'fog', 'turbulence', 'rain', 'snow', 'hurricane'], weatherNote);
 
 /** What the weather does in this mission, split into what changes the flight and what is only visual. */
 export function weatherEffects(w: WeatherDef | undefined): { handling: string[]; visual: string[] } {
@@ -245,6 +251,7 @@ export function weatherEffects(w: WeatherDef | undefined): { handling: string[];
   if (w.fog) handling.push(w.fog >= 0.5 ? t('phases.fx.lowVis') : t('phases.fx.haze'));
   if (w.rain) visual.push(t(`phases.fx.rain.${w.rain}`));
   if (w.snow) visual.push(t('phases.fx.snow'));
+  if (w.hurricane) visual.push(t('phases.fx.hurricane'));
   if (w.storm) visual.push(t('phases.fx.storm'));
   if (w.lightning) visual.push(t('phases.fx.lightning'));
   return { handling, visual };

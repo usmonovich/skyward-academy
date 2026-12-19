@@ -20,12 +20,14 @@ export default {
     night: 'Night flying with stars, runway lights and aircraft lights. Rings glow so they stay easy to see.',
     golden: 'Low golden sun. Warm light and long shadows, with the same handling as any clear day.',
     arctic: 'Cold, bright snow and ice with a pale sky. Visual only.',
+    city: 'A city at dusk: lit windows, street lights and runway lights. Visual only.',
+    canyon: 'Red-rock mesas and canyons. The 3D view shows the rock; the flight uses the mission\'s own terrain.',
   },
   /** Short weather line for the preflight briefing. */
   weather: {
     sky: 'Clear skies', countryside: 'Clear, light wind', mountains: 'Mountain air', coast: 'Sea breeze', desert: 'Hot, rising air',
     sunset: 'Clear, low sun', airfield: 'Clear, light wind', highalt: 'High altitude, cold', overcast: 'Overcast', rain: 'Rain',
-    night: 'Night, clear', golden: 'Golden hour', arctic: 'Cold, snow cover',
+    night: 'Night, clear', golden: 'Golden hour', arctic: 'Cold, snow cover', city: 'City at dusk', canyon: 'Hot, gusty canyon air',
   },
   /** Plain-language notes on each kind of weather, for the briefing. */
   note: {
@@ -35,11 +37,12 @@ export default {
     turbulence: 'Turbulence: keep the wings level, make small, smooth corrections and do not chase every bump.',
     rain: 'Heavy rain reduces visibility through the windscreen and can hide other weather.',
     snow: "Snow and visible moisture below freezing can mean icing. Leave icing conditions early and use the aircraft's ice protection as its manual says.",
+    hurricane: 'Hurricanes are avoided, not flown near: aircraft leave or land well before the strong wind arrives, and airports close as it nears. This wind and sea are a visual approximation.',
   },
   /** What the weather does in a mission: effects on handling and visual-only effects. */
   fx: {
     turbulence: 'turbulence', tornado: 'tornado avoidance', lowVis: 'low visibility: hazards show late', haze: 'haze: hazards show late',
     rain: { light: 'light rain', moderate: 'moderate rain', heavy: 'heavy rain' },
-    snow: 'snow', storm: 'storm cloud', lightning: 'lightning',
+    snow: 'snow', storm: 'storm cloud', lightning: 'lightning', hurricane: 'hurricane wind and sea',
   },
 };

@@ -19,8 +19,8 @@ function recorder() {
 const byId = (id: string) => MISSIONS.find((m) => m.id === id)!;
 
 describe('weather missions: content', () => {
-  it('six weather challenges, each opened by a real lesson, each stating its concept and that it is a simplification', () => {
-    expect(WEATHER_CHALLENGES).toHaveLength(6);
+  it('eleven weather challenges, each opened by a real lesson, each stating its concept and that it is a simplification', () => {
+    expect(WEATHER_CHALLENGES).toHaveLength(11);
     for (const m of WEATHER_CHALLENGES) {
       expect(m.requires!.length, m.id).toBeGreaterThan(0);
       for (const l of m.requires!) expect(findLesson(l), `${m.id} requires ${l}`).toBeTruthy();

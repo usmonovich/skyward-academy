@@ -198,7 +198,7 @@ export function FlightGame({ def, exitHref, nextHref, nextLabel }: { def: Missio
     const line = [parts.length ? parts.join(' · ') : weatherName(m.env) || t('flight.game.clear'), m.wind && t('flight.game.gusts'), m.lateral && t('flight.game.crosswind')].filter(Boolean).join(' · ');
     return line.charAt(0).toUpperCase() + line.slice(1);
   };
-  const wxNote = def.weather?.tornado ? weatherNote('tornado') : def.weather?.storm || def.weather?.lightning ? weatherNote('storm') : def.weather?.fog && def.weather.fog >= 0.5 ? weatherNote('fog') : def.weather?.snow ? weatherNote('snow') : def.weather?.turbulence ? weatherNote('turbulence') : def.weather?.rain === 'heavy' ? weatherNote('rain') : null;
+  const wxNote = def.weather?.hurricane ? weatherNote('hurricane') : def.weather?.tornado ? weatherNote('tornado') : def.weather?.storm || def.weather?.lightning ? weatherNote('storm') : def.weather?.fog && def.weather.fog >= 0.5 ? weatherNote('fog') : def.weather?.snow ? weatherNote('snow') : def.weather?.turbulence ? weatherNote('turbulence') : def.weather?.rain === 'heavy' ? weatherNote('rain') : null;
   const wxFx = weatherEffects(def.weather);
   const acText = lzAircraft(ac);
   const scene = envNote(def.env);

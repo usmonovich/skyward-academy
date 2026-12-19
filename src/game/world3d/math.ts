@@ -64,11 +64,11 @@ export function ridged(x: number, y: number, oct = 5): number {
 export const smooth = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 // ---------------------------------------------------------------------------------------------------------------------
-// Looks of the thirteen environments
+// Looks of the fifteen environments
 
 export type SkyKey = 'day' | 'noon' | 'golden' | 'night';
-export type Land = 'meadow' | 'farm' | 'alpine' | 'beach' | 'dunes' | 'snow' | 'high';
-export type Relief = 'hills' | 'mountains' | 'sea' | 'dunes' | 'plain';
+export type Land = 'meadow' | 'farm' | 'alpine' | 'beach' | 'dunes' | 'snow' | 'high' | 'canyon' | 'city';
+export type Relief = 'hills' | 'mountains' | 'sea' | 'dunes' | 'plain' | 'canyon';
 
 export interface EnvLook {
   sky: SkyKey;
@@ -113,6 +113,10 @@ export const ENV_LOOK: Record<EnvId, EnvLook> = {
   night: { ...DAY, sky: 'night', tint: [0.05, 0.07, 0.13], sunAz: 0.55, sunEl: 0.55, sunColor: [0.62, 0.72, 1], sun: 0.32, ambient: 0.45, night: true, fog: 2.4e-5, clouds: 0.2, exposure: 1.1 },
   golden: { ...DAY, sky: 'golden', sunAz: 0.42, sunEl: 0.28, sunColor: [1, 0.78, 0.5], sun: 3, ambient: 0.85, land: 'farm', exposure: 0.95 },
   arctic: { ...DAY, desat: 0.15, land: 'snow', relief: 'mountains', trees: 0.2, fog: 2.2e-5, clouds: 0.3 },
+  // A city at dusk: low warm sun, blue hour sky, lit windows and street lights.
+  city: { ...DAY, sky: 'golden', tint: [0.62, 0.62, 0.8], desat: 0.2, sunAz: -0.5, sunEl: 0.2, sunColor: [1, 0.7, 0.48], sun: 1.6, ambient: 0.7, land: 'city', relief: 'plain', trees: 0.3, fog: 3.4e-5, clouds: 0.4, exposure: 0.95 },
+  // Red-rock canyon country: mesas, buttes and dry washes under a hard sun.
+  canyon: { ...DAY, sky: 'noon', sunEl: 0.83, tint: [1.08, 1, 0.92], land: 'canyon', relief: 'canyon', trees: 0.12, fog: 1.5e-5, clouds: 0.35 },
 };
 
 /** Sun (or moon) direction as a unit vector in the 3D world. */
@@ -171,6 +175,13 @@ function backdrop(tc: TerrainCtx, X: number, Z: number): number {
         return -60 + head;
       }
       return 30 * fbm(X / 600 + s, Z / 600, 3) * smooth(sh, sh + 60, Z) - 60 * (1 - smooth(sh - 20, sh + 40, Z));
+    }
+    case 'canyon': {
+      // Mesas and buttes: noise cut into flat-topped steps with steep sides, rising to big cliffs in the distance.
+      const v = fbm(X / 2600 + s, Z / 2200, 4) + 0.25 * smooth(2500, 12000, d);
+      const step1 = smooth(0.5, 0.53, v) * 180; const step2 = smooth(0.61, 0.635, v) * 260; const step3 = smooth(0.7, 0.72, v) * 420;
+      const wash = 20 * fbm(X / 500 + s, Z / 500, 2);
+      return (step1 + step2 + step3) * smooth(300, 1400, d) + wash;
     }
     case 'plain':
       return 40 * fbm(X / 1800 + s, Z / 1800, 3) + smooth(3000, 14000, d) * 650 * fbm(X / 6000 + s, Z / 5000 + 2, 4);

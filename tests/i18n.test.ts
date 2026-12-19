@@ -113,9 +113,9 @@ describe('Russian translation completeness (no silent English fallback)', () => 
     expect(issues).toEqual([]);
   });
 
-  it('covers the whole curriculum: 239 lessons, 276 missions, every formula', () => {
+  it('covers the whole curriculum: 239 lessons, 281 missions, every formula', () => {
     expect(Object.keys(src.lessons)).toHaveLength(239);
-    expect(Object.keys(src.missions)).toHaveLength(276);
+    expect(Object.keys(src.missions)).toHaveLength(281);
     expect(Object.keys(src.formulas)).toHaveLength(FORMULAS.length);
     for (const kind of CONTENT_KINDS) expect(Object.keys(ruContent[kind]).sort(), kind).toEqual(Object.keys(src[kind]).sort());
   });
