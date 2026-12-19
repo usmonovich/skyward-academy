@@ -41,8 +41,13 @@ async function fly(id, w, h, waits, graphics = 'realistic', skip = false, pvOff 
 }
 const list = process.argv.slice(2).filter((a) => !a.startsWith('land:'));
 const lands = process.argv.slice(2).filter((a) => a.startsWith('land:')).map((a) => a.slice(5));
-for (const off of ['', 'geom', 'aniso', 'geom,aniso', 'terrain']) {
-  try { await fly('m-phys-lift', 1280, 720, [500], 'realistic', false, off); } catch (e) { log.push(`off=${off} failed: ${e.message}`); }
+try { await fly('m-phys-lift', 1280, 720, [500], 'realistic', false, ''); } catch (e) { log.push(`lift failed: ${e.message}`); }
+for (const id of ['w-hurricane-diversion', 'w-city-dusk-approach', 'w-canyon-airstrip', 'w-tornado-warning', 'm-math-halving']) {
+  try { await fly(id, 1280, 720, [3000, 6000]); } catch (e) { log.push(`${id} failed: ${e.message}`); }
 }
+for (const id of ['w-city-dusk-approach', 'w-snow-landing']) {
+  try { await fly(id, 1280, 720, [3000, 4000, 4000, 4000], 'realistic', true); } catch (e) { log.push(`${id} land failed: ${e.message}`); }
+}
+try { await fly('m-phys-lift', 390, 844, [3000]); } catch (e) { log.push(`portrait failed: ${e.message}`); }
 writeFileSync('shots/log.txt', log.join('\n'));
 await browser.close();

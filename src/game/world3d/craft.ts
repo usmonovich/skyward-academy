@@ -5,6 +5,7 @@
 // metres; the scene scales the model to the size the 2D game draws. Every mesh is tagged with the component it
 // belongs to (userData.part), so the hangar viewer can name it.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { GameAircraft } from '../../types';
 
 export type CraftPart = 'fuselage' | 'cockpit' | 'wing' | 'aileron' | 'flap' | 'stabiliser' | 'elevator' | 'fin' | 'rudder' | 'engine' | 'gear';
@@ -477,6 +478,28 @@ export function buildCraft(ac: GameAircraft, liveryHex: string): Craft {
   lamp('#ffffff', new THREE.Vector3(w.x - w.sweep - 0.05, tipY, -w.half - 0.05), 'strobe', 0.12);
   lamp('#ffffff', new THREE.Vector3(w.x - w.sweep - 0.05, tipY, w.half + 0.05), 'strobe', 0.12);
   lamp('#ff2a1a', new THREE.Vector3(0, R * 1.02, 0), 'beacon', 0.1);
+
+  // Fixed parts that share a material and a component are merged into one mesh: far fewer draw calls per frame.
+  {
+    const groups = new Map<string, THREE.Mesh[]>();
+    for (const o of [...group.children]) {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh || (m as THREE.InstancedMesh).isInstancedMesh || !m.userData.part || (m.material as THREE.Material).type === 'MeshBasicMaterial') continue;
+      const g = m.geometry; const sig = `${m.userData.part}|${(m.material as THREE.Material).uuid}|${Object.keys(g.attributes).sort().join(',')}|${g.index ? 1 : 0}|${m.renderOrder}`;
+      const list = groups.get(sig) ?? []; list.push(m); groups.set(sig, list);
+    }
+    for (const list of groups.values()) {
+      if (list.length < 2) continue;
+      const geos = list.map((m) => { m.updateMatrix(); return m.geometry.clone().applyMatrix4(m.matrix); });
+      const merged = mergeGeometries(geos, false); geos.forEach((g) => g.dispose());
+      if (!merged) continue;
+      const part = list[0].userData.part as CraftPart;
+      const one = new THREE.Mesh(merged, list[0].material); one.userData.part = part; one.castShadow = true; one.renderOrder = list[0].renderOrder;
+      group.add(one);
+      const keep = (parts.get(part) ?? []).filter((x) => !list.includes(x)); keep.push(one); parts.set(part, keep);
+      for (const m of list) { group.remove(m); m.geometry.dispose(); }
+    }
+  }
 
   const q = new THREE.Quaternion();
   const pose = (flaps: number, elev: number, t: number) => {

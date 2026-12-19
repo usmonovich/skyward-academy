@@ -117,7 +117,6 @@ function waveNormals(): THREE.DataTexture {
 
 export function createWorld3D(overlay: HTMLCanvasElement, setup: WorldSetup): World3D {
   const { def, ground } = setup;
-  const PVOFF = (typeof localStorage !== 'undefined' && localStorage.getItem('pvOff')) || ''; // PREVIEW ONLY
   let look: EnvLook = ENV_LOOK[def.env];
   // High-altitude flights cruise over a sea of cloud, unless the mission takes off or lands, which needs a high plateau.
   const cloudSea = def.env === 'highalt' && !def.takeoff && !def.landing;
@@ -234,7 +233,7 @@ export function createWorld3D(overlay: HTMLCanvasElement, setup: WorldSetup): Wo
   const tex = (name: string, srgb = true) => {
     let done: () => void = () => undefined; texLoads.push(new Promise<void>((ok) => { done = ok; setTimeout(ok, 15000); }));
     const t = keep(loader.load(`${ART}${name}.webp`, () => done(), undefined, () => done()));
-    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = PVOFF.includes('aniso') ? 1 : aniso; if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = Math.min(4, aniso); if (srgb) t.colorSpace = THREE.SRGBColorSpace;
     return t;
   };
   const land = look.land;
@@ -346,15 +345,15 @@ export function createWorld3D(overlay: HTMLCanvasElement, setup: WorldSetup): Wo
   let nearBand: Band | null = null; const farBand = makeBand(FAR_ROWS, FAR_COLS);
   const farZ: number[] = []; for (let i = 0; i < FAR_ROWS; i++) farZ.push(-1000 * Math.pow(150, i / (FAR_ROWS - 1)));
 
-  /** Rounds a column width to a power of two (in world units), so every rebuild lands on the same grid. */
-  const snapStep = (v: number) => Math.pow(2, Math.ceil(Math.log2(Math.max(1, v))));
   /** Fills a band's vertices for the given rows: each row spans the visible width at its depth, snapped to its own step. */
   function fillBand(b: Band, zs: number[], cx: number, halfW: number, snapFirst: number | null) {
     const { pos, mix, cols } = b;
     for (let r = 0; r < zs.length; r++) {
       const Z = zs[r]; const k = (CAM_D - Z) / CAM_D; const w = halfW * k;
       // Columns sit on a fixed world grid for each row, so the ground never slides when the band is rebuilt further on.
-      const dx = snapFirst !== null && Z <= 0 ? snapFirst * k : PVOFF.includes('geom') ? (2 * w) / (cols - 1) : snapStep((2 * w) / (cols - 3));
+      // Each row keeps the same column width from one rebuild to the next (it depends only on the view width), so the
+      // columns stay on a fixed world grid. Neighbouring rows differ smoothly, which keeps the triangles well shaped.
+      const dx = snapFirst !== null && Z <= 0 ? snapFirst * k : (2 * w) / (cols - 2);
       const x0 = Math.floor((cx - w) / dx) * dx;
       const step = dx;
       for (let c = 0; c < cols; c++) {
@@ -929,7 +928,7 @@ export function createWorld3D(overlay: HTMLCanvasElement, setup: WorldSetup): Wo
     // Terrain, trees and clouds are built for a stretch wider than the view and rebuilt only when the camera nears its
     // edge, one part per frame, so no frame does all the work. Columns are on a fixed world grid, so nothing jumps.
     const halfW = VW * 0.65;
-    const halfB = halfW * (PVOFF.includes('geom') ? 1.0 : 1.4);
+    const halfB = halfW * 1.2;
     const ybot = ground - VH + oy;
     const kBot = (smCy - ybot) / Math.max(20, smCy);
     // How close to the camera the ground must reach to fill the bottom of the view, in steps so it changes rarely.
@@ -953,7 +952,7 @@ export function createWorld3D(overlay: HTMLCanvasElement, setup: WorldSetup): Wo
       else if (part === 3) fillBand(farBand, farZ, pendCx, halfB, null);
       else if (part === 2) { scatterTrees(pendCx, halfB, f.lite); scatterCity(pendCx, halfB); }
       else { scatterClouds(pendCx - cloudGroup.position.x, halfB); lastCx = pendCx; }
-    } else if (Math.abs(cx - lastCx) > halfW * 0.25) { pendCx = cx; pending = 4; }
+    } else if (Math.abs(cx - lastCx) > halfW * 0.14) { pendCx = cx; pending = 4; }
     else if (zFg !== lastZfg) { fillBand(nearBand, nearZ, lastCx, halfB, 10); lastZfg = zFg; }
     cloudGroup.position.y = smCy;
     if (water) { water.position.set(cx, -8, -40000 - 150); water.scale.set(halfW * 260, 80000, 1); const wt = water.material as THREE.MeshStandardMaterial; if (wt.normalMap && !f.still) { wt.normalMap.offset.set(f.t * 0.004 * (1 + windK * 4), f.t * 0.006 * (1 + windK * 3)); wt.normalMap.repeat.set(220, 70); } }
