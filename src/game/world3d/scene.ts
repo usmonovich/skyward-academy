@@ -779,6 +779,7 @@ export function createWorld3D(overlay: HTMLCanvasElement, setup: WorldSetup): Wo
     const tz = -380 - Math.abs(setup.tornado.lat) * 4;
     funnel.position.set(setup.tornado.x, heightAt(tc, setup.tornado.x, tz), tz);
     scene.add(funnel);
+    console.warn('PREVIEW tornado at', setup.tornado.x, tz, funnel.position.y, 'len', def.length); // PREVIEW ONLY
   }
 
   // ------------------------------------------------------------------------------------------------ aircraft
@@ -1039,6 +1040,7 @@ export function createWorld3D(overlay: HTMLCanvasElement, setup: WorldSetup): Wo
     truck.traverse((o) => { if (o.userData.flash) o.visible = f.still || Math.floor(f.t * 4) % 2 === 0; });
     statics.children.forEach((o) => { if (o.userData.sock && !f.still) o.rotation.x = Math.sin(f.t * (5 + windK * 10)) * (0.08 + windK * 0.1); });
 
+    if (funnel && Math.floor(f.t * 2) !== Math.floor((f.t - f.dt) * 2)) console.warn('PREVIEW cam', f.cam, 'plane', f.plane.x, 'funnelx', funnel.position.x, 'vis', funnel.visible); // PREVIEW ONLY
     // PREVIEW ONLY: switch parts off to find what costs the most.
     const off = (typeof localStorage !== 'undefined' && localStorage.getItem('pvOff')) || '';
     if (off) {

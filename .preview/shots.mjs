@@ -41,10 +41,10 @@ async function fly(id, w, h, waits, graphics = 'realistic', skip = false, pvOff 
 }
 const list = process.argv.slice(2).filter((a) => !a.startsWith('land:'));
 const lands = process.argv.slice(2).filter((a) => a.startsWith('land:')).map((a) => a.slice(5));
-for (const id of ['w-canyon-airstrip']) {
+for (const id of []) {
   try { await fly(id, 1280, 720, [3000, 5000]); } catch (e) { log.push(`${id} failed: ${e.message}`); }
 }
-for (const id of ['w-snow-landing']) {
+for (const id of []) {
   try { await fly(id, 1280, 720, [2500, 4000, 4000, 5000], 'realistic', 'land'); } catch (e) { log.push(`${id} land failed: ${e.message}`); }
 }
 try { await fly('w-tornado-warning', 1280, 720, [1200, 1500, 2000], 'realistic', 'tor'); } catch (e) { log.push(`tornado failed: ${e.message}`); }
