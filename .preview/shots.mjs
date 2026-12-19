@@ -41,12 +41,26 @@ async function fly(id, w, h, waits, graphics = 'realistic', skip = false, pvOff 
 }
 const list = process.argv.slice(2).filter((a) => !a.startsWith('land:'));
 const lands = process.argv.slice(2).filter((a) => a.startsWith('land:')).map((a) => a.slice(5));
-for (const id of []) {
-  try { await fly(id, 1280, 720, [3000, 5000]); } catch (e) { log.push(`${id} failed: ${e.message}`); }
+async function hangar(n) {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  page.on('pageerror', (e) => log.push(`hangar pageerror: ${e.message}`));
+  await page.goto(BASE + '#/fly'); await page.waitForTimeout(2500);
+  for (let k = 0; k < 3; k++) { const g = page.getByRole('button', { name: /Continue as guest/ }); if (await g.count()) { await g.first().click().catch(() => {}); await page.waitForTimeout(600); } }
+  const b = page.getByRole('button', { name: /View in 3D/ });
+  log.push(`hangar buttons ${await b.count()}`);
+  for (let i = 0; i < n; i++) {
+    await b.nth(i).click({ timeout: 10000 }).catch((e) => log.push(`hangar click ${i}: ${e.message}`));
+    await page.waitForTimeout(6000);
+    await page.screenshot({ timeout: 90000, path: `shots/hangar-${i}.png` });
+    await page.keyboard.press('Escape'); await page.waitForTimeout(800);
+    const close = page.getByRole('button', { name: /Close/ }); if (await close.count()) { await close.first().click().catch(() => {}); await page.waitForTimeout(800); }
+  }
+  await page.close();
 }
-for (const id of []) {
-  try { await fly(id, 1280, 720, [2500, 4000, 4000, 5000], 'realistic', 'land'); } catch (e) { log.push(`${id} land failed: ${e.message}`); }
+try { await hangar(3); } catch (e) { log.push(`hangar failed: ${e.message}`); }
+for (const id of ['m-phys-lift', 'w-hurricane-diversion']) {
+  try { await fly(id, 1280, 720, [2000]); } catch (e) { log.push(`${id} failed: ${e.message}`); }
 }
-try { await fly('w-tornado-warning', 1280, 720, [1200, 1500, 2000], 'realistic', 'tor'); } catch (e) { log.push(`tornado failed: ${e.message}`); }
+try { await fly('w-storm-landing', 1280, 720, [1200], 'realistic', 'land'); } catch (e) { log.push(`land failed: ${e.message}`); }
 writeFileSync('shots/log.txt', log.join('\n'));
 await browser.close();
