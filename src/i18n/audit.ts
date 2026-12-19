@@ -41,9 +41,12 @@ const count = (s: string, needle: string) => s.split(needle).length - 1;
 const prose = (s: string) => s.replace(/`[^`]*`/g, ' ');
 
 /** True when the English text contains words a reader would need translated (not only codes, symbols and abbreviations). */
+const MATH_WORDS = new Set(['sin', 'cos', 'tan', 'cot', 'log', 'ln', 'lg', 'sqrt', 'max', 'min', 'exp', 'arcsin', 'arccos', 'arctan', 'atan', 'asin', 'acos']);
+/** Text outside quotations: English radio calls and callouts quoted in a lesson ("…", “…”, «…») stay English. */
+const unquoted = (s: string) => s.replace(/"[^"]*"|“[^”]*”|«[^»]*»/g, ' ');
 export function needsTranslation(en: string): boolean {
-  const words = prose(en).match(/[A-Za-z][A-Za-z'’-]*/g) ?? [];
-  return words.some((w) => /[a-z]{3,}/.test(w));
+  const words = unquoted(prose(en)).match(/[A-Za-z][A-Za-z'’-]*/g) ?? [];
+  return words.some((w) => /[a-z]{3,}/.test(w) && !MATH_WORDS.has(w.toLowerCase()));
 }
 
 export interface LeafOptions { area: Issue['area']; id: string; path: string; quotes?: boolean }

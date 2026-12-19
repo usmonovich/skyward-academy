@@ -17,7 +17,9 @@ const RULES: { area: string; path: RegExp; reason: string }[] = [
 ];
 
 /** Single entries, as "area:id:path". */
-const ENTRIES: Record<string, string> = {};
+const ENTRIES: Record<string, string> = {
+  'missions:m-atpl-special:title': 'The title is the GPWS aural alert "Terrain, Terrain", which pilots hear in English in every cockpit.',
+};
 
 export function allowedEnglish(area: string, id: string, path: string, en: string): boolean {
   if (ENTRIES[`${area}:${id}:${path}`]) return true;
